@@ -1,91 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IconChevronDown } from "@/components/icons";
 import { LegalPage, legalCardClass } from "@/components/LegalPage";
 import { SUPPORT_EMAIL, supportMailto } from "@/lib/support";
 
 // 스토어 지원 URL 과 계정 삭제 안내 URL(#delete-account). 로그인 없이 열린다 (proxy.ts matcher 에 없음, #148)
 export const metadata: Metadata = {
   title: "고객 지원",
-  description: "언제볼까 문의 이메일, 자주 묻는 질문, TimeTree 에서 옮기기, 계정 삭제 방법",
+  description: "언제볼까 문의하기: 문의 이메일, TimeTree 에서 옮기기, 계정 삭제(회원 탈퇴) 방법",
 };
-
-const FAQ: { q: string; a: React.ReactNode }[] = [
-  {
-    q: "초대 링크가 안 열려요",
-    a: (
-      <>
-        <p>팀에서 초대 코드를 재발급하면 이전 링크는 더 이상 쓸 수 없어요. 팀 멤버에게 새 링크를 받아 주세요.</p>
-        <p>
-          링크 대신 6자리 코드만 받아도 돼요. 로그인 후 팀 목록의 <b>초대 코드로 합류</b> 에서 입력하면 같은 달력에 합류해요.
-        </p>
-      </>
-    ),
-  },
-  {
-    q: "빈 시간이 이상하게 나와요",
-    a: (
-      <>
-        <p>
-          빈 시간은 멤버마다 속한 <b>모든 팀과 개인 달력</b>의 일정을 바쁜 시간으로 보고 계산해요. 다른 팀 일정은 내용이 보이지 않기 때문에, 이 팀 달력이 비어
-          있어도 빈 시간에서 빠질 수 있어요.
-        </p>
-        <p>
-          처음에는 09:00~23:00 사이에서 2시간 이상 비는 구간만 보여줘요. 빈 시간 찾기 화면에서 기간, 시간대, 최소 길이를 바꿔 보세요. 종일 일정은 기본으로 바쁜
-          시간에 넣지 않으니, 필요하면 <b>종일 일정도 바쁜 시간으로</b>를 켜 주세요.
-        </p>
-      </>
-    ),
-  },
-  {
-    q: "프로필 사진이나 닉네임은 어떻게 바꾸나요?",
-    a: (
-      <>
-        <p>
-          <b>내 정보</b> 에서 사진을 누르면 새 사진으로 바꾸거나 기본 사진으로 되돌릴 수 있어요(jpg, png, webp 10MB 까지). 닉네임은 이름을 눌러 바꿔요.
-        </p>
-        <p>
-          가입할 때 받은 닉네임과 사진은 처음 값으로만 쓰고, 카카오에서 바꿔도 자동으로 따라오지 않아요. 팀마다 다르게 보일 이름과 색은 <b>팀 설정</b> 에서 바꿀
-          수 있어요.
-        </p>
-      </>
-    ),
-  },
-  {
-    q: "다른 캘린더 일정을 옮길 수 있나요?",
-    a: (
-      <>
-        <p>
-          구글, 애플, 네이버 캘린더처럼 .ics 파일로 내보낼 수 있는 캘린더라면 옮길 수 있어요. <b>팀 설정</b> 의 <b>일정 가져오기</b> 에서 파일을 고르면 넣을
-          일정 수를 먼저 보여 주고, 넣을 팀과 기간을 고를 수 있어요.
-        </p>
-        <p>
-          한 번 옮기는 기능이라 원래 캘린더와 계속 맞춰지지는 않아요. 같은 파일을 다시 올려도 이미 넣은 일정은 다시 들어가지 않아요. 알림 설정은 옮기지 않아요.
-        </p>
-      </>
-    ),
-  },
-  {
-    q: "팀에서 나가고 싶어요",
-    a: (
-      <p>
-        <b>팀 설정</b> 맨 아래 <b>팀 나가기</b> 를 눌러 주세요. 나가도 내가 만든 일정은 팀에 남아요. 내가 마지막 멤버라면 팀과 모든 일정이 함께 삭제돼요.
-      </p>
-    ),
-  },
-  {
-    q: "내 정보를 모두 지우고 싶어요",
-    a: (
-      <p>
-        회원 탈퇴를 하면 돼요. 방법과 지워지는 정보는{" "}
-        <a href="#delete-account" className="font-semibold text-ink underline underline-offset-2">
-          계정 삭제
-        </a>{" "}
-        에 정리해 두었어요.
-      </p>
-    ),
-  },
-];
 
 export default function SupportPage() {
   return (
@@ -105,19 +27,16 @@ export default function SupportPage() {
         </p>
       </section>
 
-      <section aria-labelledby="faq" className={legalCardClass}>
-        <h2 id="faq">자주 묻는 질문</h2>
-        <div className="mt-2">
-          {FAQ.map(({ q, a }, i) => (
-            <details key={q} className={`group ${i === 0 ? "" : "border-t border-line"}`}>
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 py-2.5 text-[14px] font-semibold leading-5 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">{q}</span>
-                <IconChevronDown size={16} className="shrink-0 text-ink-2 transition-transform group-open:rotate-180" />
-              </summary>
-              <div className="pb-3 [&_p:first-child]:mt-0">{a}</div>
-            </details>
-          ))}
-        </div>
+      {/* (#593) 자주 묻는 질문은 /faq 로 옮겼다 (검색 사이트링크 후보, FAQPage 구조화 데이터). 옛 /support#faq 주소는 이 카드에 닿는다 */}
+      <section id="faq" aria-labelledby="faq-title" className={`scroll-mt-4 ${legalCardClass}`}>
+        <h2 id="faq-title">자주 묻는 질문</h2>
+        <p>초대, 빈 시간, 로그인, 일정 옮기기, 탈퇴처럼 자주 받는 질문과 답을 모아 두었어요.</p>
+        <Link
+          href="/faq"
+          className="mt-3 flex h-11 items-center justify-center rounded-md border border-line px-5 text-[13.5px] font-bold text-ink no-underline hover:bg-surface"
+        >
+          자주 묻는 질문 보기
+        </Link>
       </section>
 
       <section id="timetree" aria-labelledby="timetree-title" className={`scroll-mt-4 ${legalCardClass}`}>
