@@ -26,20 +26,41 @@ export const metadata: Metadata = {
   },
 };
 
-/** (#413) 검색 결과 구조화 데이터: 웹 앱 하나, 무료, 웹과 iOS, Android */
+/** (#413) 검색 결과 구조화 데이터: 웹 앱 하나, 무료, 웹과 iOS, Android.
+ *  (#593) WebSite 는 구글이 검색 결과 맨 위 사이트 이름을 정할 때 본다. 같은 이름의 다른 서비스와 구분되게 "같이 쓰는 달력" 을 함께 둔다 */
 const JSON_LD = {
   "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: "언제볼까",
-  alternateName: "whenwemeet",
-  url: SITE_URL,
-  description: DESCRIPTION,
-  applicationCategory: "LifestyleApplication",
-  operatingSystem: "Web, iOS, Android",
-  inLanguage: "ko",
-  offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
-  sameAs: [APP_STORE_URL, PLAY_STORE_URL],
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: "언제볼까",
+      alternateName: [SITE_TITLE, "whenwemeet"],
+      url: `${SITE_URL}/`,
+      inLanguage: "ko",
+    },
+    {
+      "@type": "WebApplication",
+      name: "언제볼까",
+      alternateName: "whenwemeet",
+      url: SITE_URL,
+      description: DESCRIPTION,
+      applicationCategory: "LifestyleApplication",
+      operatingSystem: "Web, iOS, Android",
+      inLanguage: "ko",
+      offers: { "@type": "Offer", price: "0", priceCurrency: "KRW" },
+      sameAs: [APP_STORE_URL, PLAY_STORE_URL],
+    },
+  ],
 };
+
+/** (#593) 공개 안내 화면. 머리줄(넓은 화면)과 바닥글에 늘 둔다: 검색 엔진이 사이트 구조를 읽는 링크라 사이트링크 후보가 된다 */
+const SITE_NAV = [
+  { href: "/features", label: "기능 소개" },
+  { href: "/faq", label: "자주 묻는 질문" },
+  { href: "/notices", label: "공지사항" },
+  { href: "/support", label: "고객 지원" },
+] as const;
 
 const WRAP = "mx-auto w-full max-w-[1100px] px-[max(20px,env(safe-area-inset-left))]";
 const SECTION = "py-[84px] text-center min-[761px]:py-[120px]";
@@ -155,7 +176,14 @@ export default function WelcomePage() {
         <header className="flex items-center gap-[9px] py-4">
           <Symbol size={30} />
           <span className="text-[17px] font-extrabold tracking-[-0.02em]">언제볼까</span>
-          <Link href="/login" className="ml-auto text-[15px] font-semibold text-soft no-underline">
+          <nav aria-label="사이트" className="ml-auto flex items-center gap-5 max-[760px]:hidden">
+            {SITE_NAV.slice(0, 3).map((item) => (
+              <Link key={item.href} href={item.href} className="text-[15px] font-semibold text-soft no-underline hover:text-ink">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+          <Link href="/login" className="ml-auto text-[15px] font-semibold text-soft no-underline min-[761px]:ml-5">
             로그인
           </Link>
         </header>
@@ -262,9 +290,11 @@ export default function WelcomePage() {
               </span>
             </div>
             <nav className="flex flex-wrap gap-x-[22px] gap-y-2" aria-label="바닥글">
-              <Link href="/support" className="no-underline hover:text-ink">
-                고객 지원
-              </Link>
+              {SITE_NAV.map((item) => (
+                <Link key={item.href} href={item.href} className="no-underline hover:text-ink">
+                  {item.label}
+                </Link>
+              ))}
               <Link href="/terms" className="no-underline hover:text-ink">
                 이용약관
               </Link>

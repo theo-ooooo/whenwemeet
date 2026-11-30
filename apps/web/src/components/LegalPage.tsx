@@ -27,6 +27,25 @@ export function LegalPage({
       {updated && <p className="t-sub mt-0.5 px-1">시행일 {updated}</p>}
       {card ? <article className={`mt-3 ${legalCardClass}`}>{children}</article> : <div className="mt-3 space-y-2">{children}</div>}
       <p className="t-sub mt-4 px-1">
+        {/* (#593) 기능 소개, 자주 묻는 질문, 공지사항도 모든 안내 화면에서 닿게 (검색 엔진이 읽는 사이트 구조) */}
+        <Link href="/features" className="underline underline-offset-2">
+          기능 소개
+        </Link>
+        <span aria-hidden="true" className="mx-2">
+          |
+        </span>
+        <Link href="/faq" className="underline underline-offset-2">
+          자주 묻는 질문
+        </Link>
+        <span aria-hidden="true" className="mx-2">
+          |
+        </span>
+        <Link href="/notices" className="underline underline-offset-2">
+          공지사항
+        </Link>
+        <span aria-hidden="true" className="mx-2">
+          |
+        </span>
         <Link href="/terms" className="underline underline-offset-2">
           이용약관
         </Link>
