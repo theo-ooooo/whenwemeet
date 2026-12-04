@@ -4,6 +4,7 @@ import {
   auth,
   createTestApp,
   devLogin,
+  freezeDateForTest,
   resetDb,
   Session,
   TestApp,
@@ -490,6 +491,7 @@ describe('핵심 흐름 (e2e)', () => {
   });
 
   it('빈 시간: 다른 팀(개인 달력) 일정도 바쁨으로 치고, 종일은 토글로만', async () => {
+    freezeDateForTest();
     const prisma = app.get(PrismaService);
     const bobPersonal = await prisma.group.findFirstOrThrow({
       where: {

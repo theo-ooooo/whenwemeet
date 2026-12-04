@@ -1,3 +1,4 @@
+import { onTestFinished, vi } from 'vitest';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request, { type Response } from 'supertest';
@@ -210,5 +211,14 @@ export function api(app: TestApp): ReturnType<typeof request> {
       }
       return value;
     },
+  });
+}
+
+/** (#603) 고정 날짜(2026-12-01)로 빈 시간을 묻는 테스트용. 빈 시간은 지금 이전을 잘라 내므로(clampFromToNow) 이 테스트 동안만 Date 를 그 전으로 고정한다. 타이머는 그대로 */
+export const FREE_SLOTS_TEST_NOW = '2026-11-01T00:00:00.000Z';
+export function freezeDateForTest(iso: string = FREE_SLOTS_TEST_NOW): void {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(iso) });
+  onTestFinished(() => {
+    vi.useRealTimers();
   });
 }
