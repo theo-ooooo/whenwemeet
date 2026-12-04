@@ -22,10 +22,21 @@ function isTimeout(e: unknown): boolean {
   return code === "UND_ERR_CONNECT_TIMEOUT" || code === "UND_ERR_HEADERS_TIMEOUT" || err?.cause?.name === "TimeoutError";
 }
 
+/** 브라우저가 가는 API 주소 (카카오, 애플 로그인 시작 리다이렉트). OAuth 쿠키와 콜백 도메인이 이 주소에 묶인다 */
 export function apiUrl(): string {
   const url = process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL;
   if (!url) throw new Error("API_URL 환경변수가 없어요");
   return url.replace(/\/+$/, "");
+}
+
+/**
+ * (#601) 웹 서버가 직접 부르는 API 주소. 없으면 apiUrl().
+ * 운영은 Cloudflare 를 거치는 edge-api.whenwemeet.day: Vercel 함수에서 Railway 엣지로 바로 가면 연결에만 230~410ms 가 걸렸다.
+ * 브라우저는 이 주소로 보내지 않는다 (Cloudflare 를 거치면 API 가 보는 X-Real-IP 가 엣지 IP 가 된다. 웹 서버 요청은 X-Client-IP 를 쓴다)
+ */
+export function internalApiUrl(): string {
+  const url = process.env.API_INTERNAL_URL;
+  return url ? url.replace(/\/+$/, "") : apiUrl();
 }
 
 /** (#245, #186) 서버 전용 헤더. 키 값은 서버 환경 변수에서만 읽고 브라우저로 가는 응답에 싣지 않는다.
@@ -111,7 +122,7 @@ export async function upstream(opts: {
   Object.assign(headers, internalHeaders(internal?.clientIp ?? null), clientUaHeaders(userAgent));
   if (clientSource) headers[CLIENT_SOURCE_HEADER] = clientSource;
   try {
-    const res = await fetch(`${apiUrl()}/v1${path}${search}`, {
+    const res = await fetch(`${internalApiUrl()}/v1${path}${search}`, {
       method,
       headers,
       body,

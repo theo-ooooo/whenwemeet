@@ -3,7 +3,7 @@
 import { readEnvelope } from "@/lib/envelope";
 import { eventSharePreviewPath, parseEventShareToken } from "@/lib/event-share";
 import type { EventSharePreview } from "@/lib/types";
-import { apiUrl, internalHeaders, isMock, upstream } from "@/lib/upstream";
+import { internalApiUrl, internalHeaders, isMock, upstream } from "@/lib/upstream";
 import { INVITE_OG_REVALIDATE } from "./invite";
 
 const TIMEOUT_MS = 2500;
@@ -18,7 +18,7 @@ export async function loadEventShareForOg(raw: string): Promise<EventSharePrevie
       const env = readEnvelope<EventSharePreview>(res.status, res.body);
       return env.ok ? (env.data ?? null) : null;
     }
-    const res = await fetch(`${apiUrl()}/v1${path}`, {
+    const res = await fetch(`${internalApiUrl()}/v1${path}`, {
       // 캐시된 카드를 여러 사람이 보므로 사용자 토큰, IP 없이 내부 키만 ("internal" 묶음, #186)
       headers: { Accept: "application/json", ...internalHeaders(null) },
       next: { revalidate: INVITE_OG_REVALIDATE },

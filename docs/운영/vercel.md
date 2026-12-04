@@ -15,7 +15,7 @@
    - Build and Output Settings: 기본값 그대로. 루트 `pnpm-lock.yaml` 과 `packageManager: pnpm@9.12.3` 로 pnpm 을 알아서 쓰고, 설치는 저장소 루트에서 한다
      - Install Command: (기본) `pnpm install`
      - Build Command: (기본) `next build`
-   - Environment Variables: `API_URL` = `https://api.whenwemeet.day` (Production)
+   - Environment Variables: `API_URL` = `https://api.whenwemeet.day`, `API_INTERNAL_URL` = `https://edge-api.whenwemeet.day` (Production)
 4. Deploy. 첫 배포는 기본 브랜치(`develop`) 로 나갈 수 있으니 아래 2 를 바로 한다
 
 ## 2. 브랜치와 환경
@@ -25,6 +25,7 @@ Project > Settings
   | 이름 | Production | Preview | Development |
   |------|-----------|---------|-------------|
   | `API_URL` | `https://api.whenwemeet.day` | (넣지 않음) | (넣지 않음) |
+  | `API_INTERNAL_URL` | `https://edge-api.whenwemeet.day` (#601, 웹 서버 → API 만. Cloudflare 경유) | (넣지 않음) | (넣지 않음) |
   | `API_MOCK` | (절대 넣지 않음) | `1` | - |
   | `APPLE_LOGIN_ENABLED` | `1` (API 애플 설정 확인 후) | (넣지 않음) | - |
   | `APPLE_TEAM_ID` | Apple Team ID | (넣지 않음) | - |
