@@ -3,7 +3,7 @@
 import { readEnvelope } from "@/lib/envelope";
 import { invitePreviewPath } from "@/lib/invite-share";
 import type { InvitePreview } from "@/lib/types";
-import { apiUrl, internalHeaders, isMock, upstream } from "@/lib/upstream";
+import { internalApiUrl, internalHeaders, isMock, upstream } from "@/lib/upstream";
 
 const TIMEOUT_MS = 2500;
 /** 팀 이름, 멤버 수가 바뀌어도 5분 안에 새 이미지 */
@@ -20,7 +20,7 @@ export async function loadInviteForOg(code: string, by: string | null = null): P
       const env = readEnvelope<InvitePreview>(res.status, res.body);
       return env.ok ? (env.data ?? null) : null;
     }
-    const res = await fetch(`${apiUrl()}/v1${path}`, {
+    const res = await fetch(`${internalApiUrl()}/v1${path}`, {
       // (#186) 캐시된 결과를 여러 사람이 보므로 사용자 IP 없이 내부 키만. API 는 웹 서버 묶음("internal")으로 센다
       headers: { Accept: "application/json", ...internalHeaders(null) },
       next: { revalidate: INVITE_OG_REVALIDATE },
