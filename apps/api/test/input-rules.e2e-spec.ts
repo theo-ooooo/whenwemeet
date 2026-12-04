@@ -6,6 +6,7 @@ import {
   auth,
   createTestApp,
   devLogin,
+  freezeDateForTest,
   resetDb,
   Session,
   TestApp,
@@ -84,6 +85,7 @@ describe('입력 규칙 (e2e)', () => {
     };
 
     it('dayEnd=24:00 이면 KST 자정까지 빈 시간', async () => {
+      freezeDateForTest();
       const res = await api(app)
         .get(`/v1/groups/${groupId}/free-slots`)
         .set(auth(alice))

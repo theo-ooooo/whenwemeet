@@ -13,7 +13,7 @@ README 는 "클론해서 실행" 까지만. 카카오 콘솔, 배포 플랫폼, 
 ## 배포 (설계 승인 후 확정, 기본안)
 | 구성 | 기본안 | 비고 |
 |------|--------|------|
-| web | Vercel | 환경변수 `API_URL` |
+| web | Vercel | 환경변수 `API_URL`, `API_INTERNAL_URL`(#601, 웹 서버 → API) |
 | api | Fly.io 또는 Railway (Dockerfile) | `API_PUBLIC_URL`, 카카오 Redirect URI 에 등록 |
 | DB | PlanetScale 또는 Railway MySQL | Prisma `relationMode` 는 FK 지원 여부 보고 결정 |
 - 비용 0원 범위에서 시작. 유료 전환은 사용자 확인 후
