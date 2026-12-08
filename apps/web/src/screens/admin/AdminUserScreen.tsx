@@ -3,7 +3,8 @@
 // (#528) 오른쪽 열 속한 팀 아래 "알림 설정" (읽기 전용): 종류별 켜짐/꺼짐(내 정보 > 알림 과 같은 순서, 이름), 그 아래 푸시 기기. 토큰은 받지도 않는다
 import Link from "next/link";
 import { AdminTitle } from "@/components/admin/AdminShell";
-import { Avatar, ErrorState, Skeleton } from "@/components/ui";
+import { ErrorState, Skeleton } from "@/components/ui";
+import { ZoomableAvatar } from "@/components/ImageViewer";
 import { messageOf, useAdminUser } from "@/hooks";
 import { adminDateTime, adminPlatformSeenText, providerText } from "@/lib/admin";
 import { NOTIFICATION_KINDS } from "@/lib/notification-kinds";
@@ -56,13 +57,7 @@ export function AdminUserScreen({ id }: { id: number }) {
   return (
     <div>
       <div className="mb-4 flex items-center gap-4">
-        <Avatar
-          member={{
-            displayName: user.nickname,
-            profileImageUrl: user.profileImageUrl,
-          }}
-          size={64}
-        />
+        <ZoomableAvatar member={{ displayName: user.nickname, profileImageUrl: user.profileImageUrl }} size={64} />
         <div className="min-w-0 flex-1 [&>div]:mb-0">
           <AdminTitle title={user.nickname} sub={`사용자 #${user.id}`} />
         </div>
