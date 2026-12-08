@@ -1,6 +1,6 @@
 {
   "name": "@whenwemeet/web",
-  "version": "0.32.2",
+  "version": "0.33.0",
   "private": true,
   "engines": {
     "node": "24.x"
@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "TZ=Asia/Seoul vitest run",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {

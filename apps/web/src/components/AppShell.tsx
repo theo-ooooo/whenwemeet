@@ -16,6 +16,7 @@ import type { GroupSummary } from "@/lib/types";
 import { GroupGone } from "./GroupGone";
 import { GroupHiddenModal } from "./GroupHiddenModal";
 import { NoticePopup } from "./NoticePopup";
+import { ZoneBanner } from "./ZoneBanner";
 import { AppUpdateBanner, AppUpdateRequired, useAppUpdate } from "./AppUpdatePrompt";
 import { pickStartGroupId } from "@/lib/start-calendar";
 import { cycleColor } from "@/lib/colors";
@@ -224,6 +225,7 @@ export function AppShell({ initialGroupId, initialGroups = null, children }: Pro
               {/* (#539) 최신 버전보다 낮은 앱: 본문 위 한 줄 (버전마다 한 번 닫을 수 있다).
                 (#552, D-295) 위쪽 띠는 탭 화면(달력 등)에서만. 하위 화면은 ‹ 제목이 맨 위다 */}
               {appUpdate.status === "available" && appUpdate.release && isTabScreen(pathname) && <AppUpdateBanner release={appUpdate.release} />}
+              {isTabScreen(pathname) && <ZoneBanner />}
               {/* (#515) 숨긴 팀: 본문은 비워 두고 안내는 모달로 (D-286) */}
               {hidden ? null : value !== null && !resolvingTeam ? (
                 <Fragment key={groupId}>{children}</Fragment>
