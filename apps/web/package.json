@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "TZ=Asia/Seoul vitest run",
     "icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
