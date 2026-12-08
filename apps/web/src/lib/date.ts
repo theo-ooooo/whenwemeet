@@ -1,8 +1,60 @@
-// KST(+09:00) 고정 날짜 계산. 모든 표시는 KST, API 와 주고받는 값은 UTC ISO.
-// 브라우저 시간대에 의존하지 않도록 Date.UTC 기반으로만 계산한다.
+// 날짜 계산. API 와 주고받는 값은 UTC ISO, 화면 글자와 입력은 표시 시간대 기준.
+// (#607) 표시 시간대는 브라우저면 기기 시간대, 서버 렌더링은 KST. 한국(Asia/Seoul)은 서머타임이 없어 고정 +09:00 으로 계산한다.
+// 이름의 Kst 는 예전 이름이 남은 것으로, 뜻은 "표시 시간대"다. 종일 일정 저장값은 여전히 KST 자정 (lib/all-day-zone.ts)
 
+export const KOREA_ZONE = "Asia/Seoul";
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+function deviceZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || KOREA_ZONE;
+  } catch {
+    return KOREA_ZONE;
+  }
+}
+
+let zone = typeof window === "undefined" ? KOREA_ZONE : deviceZone();
+
+export function displayZone(): string {
+  return zone;
+}
+
+/** 테스트 전용 */
+export function setDisplayZone(z: string): void {
+  zone = z;
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** 그 순간 z 의 UTC 와의 차이 (ms). 벽시계 = 순간 + 차이 */
+export function zoneOffsetMs(t: number, z = zone): number {
+  if (z === KOREA_ZONE) return KST_OFFSET_MS;
+  let f = formatters.get(z);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: z,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    formatters.set(z, f);
+  }
+  const p: Record<string, number> = {};
+  for (const part of f.formatToParts(t)) p[part.type] = Number(part.value);
+  const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return wall - Math.floor(t / 1000) * 1000;
+}
+
+/** z 의 벽시계 (UTC 필드에 담은 값) → 순간. 서머타임으로 없는 시각은 앞으로 밀린다 */
+export function wallToInstant(wall: number, z = zone): number {
+  const guess = wall - zoneOffsetMs(wall, z);
+  return wall - zoneOffsetMs(guess, z);
+}
 
 export const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
@@ -22,7 +74,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export function toKst(input: string | Date | number): KstParts {
   const t = typeof input === "number" ? input : new Date(input).getTime();
-  const d = new Date(t + KST_OFFSET_MS);
+  const d = new Date(t + zoneOffsetMs(t));
   return {
     y: d.getUTCFullYear(),
     m: d.getUTCMonth() + 1,
@@ -33,9 +85,9 @@ export function toKst(input: string | Date | number): KstParts {
   };
 }
 
-/** KST 날짜/시각 → UTC Date */
+/** 표시 시간대 날짜/시각 → UTC Date */
 export function fromKst(y: number, m: number, d: number, h = 0, min = 0): Date {
-  return new Date(Date.UTC(y, m - 1, d, h, min) - KST_OFFSET_MS);
+  return new Date(wallToInstant(Date.UTC(y, m - 1, d, h, min)));
 }
 
 export function keyOf(y: number, m: number, d: number): DateKey {
@@ -53,8 +105,8 @@ export function dateKeyOf(iso: string | Date | number): DateKey {
   return keyOf(p.y, p.m, p.d);
 }
 
-export function todayKey(): DateKey {
-  return dateKeyOf(Date.now());
+export function todayKey(now = Date.now()): DateKey {
+  return dateKeyOf(now);
 }
 
 export function addDays(key: DateKey, n: number): DateKey {
@@ -198,4 +250,24 @@ export function dday(date: DateKey, today = todayKey()): { label: string; diff: 
   if (diff === 0) return { label: "D-day", diff };
   if (diff < 0) return { label: `D${diff}`, diff };
   return { label: `D+${diff}`, diff };
+}
+
+/** (#607) 표시 시간대가 한국이 아닐 때 화면 위 안내. 한국이면 null */
+export type ZoneNotice = { zone: string; name: string; diff: string };
+
+export function zoneNotice(now = Date.now()): ZoneNotice | null {
+  if (zone === KOREA_ZONE) return null;
+  let name = zone;
+  try {
+    name =
+      new Intl.DateTimeFormat("ko", { timeZone: zone, timeZoneName: "longGeneric" }).formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? zone;
+  } catch {
+    // longGeneric 을 모르는 오래된 브라우저는 시간대 ID 그대로
+  }
+  const gap = Math.round((zoneOffsetMs(now) - KST_OFFSET_MS) / 60000);
+  const h = Math.floor(Math.abs(gap) / 60);
+  const m = Math.abs(gap) % 60;
+  const amount = `${h ? `${h}시간` : ""}${h && m ? " " : ""}${m ? `${m}분` : ""}`;
+  const diff = gap === 0 ? "한국과 같은 시각이에요" : `한국보다 ${amount} ${gap < 0 ? "느려요" : "빨라요"}`;
+  return { zone, name, diff };
 }
