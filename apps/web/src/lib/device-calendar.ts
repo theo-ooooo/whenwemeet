@@ -4,7 +4,7 @@
 //   메모는 넣지 않음(ICS includeMemo 기본 false), URL 은 웹 일정 상세. 반복은 API 가 펼친 회차 그대로(예외 반영)
 // React 를 import 하지 않는다 (단위 테스트 대상). 브라우저 전용 함수(localStorage, window 이벤트)는 typeof 검사로 막는다.
 import { APP_EVENT, BRIDGE_VERSION, postToApp, type BridgeMessage } from "./app-bridge";
-import { addDays, dateKeyOf, kstToIso, type DateKey } from "./date";
+import { addDays, dateKeyOf, kstToIso, timeOf, type DateKey } from "./date";
 import { participantsOf } from "./participants";
 import { clip } from "./widget-snapshot";
 import type { Event as WwmEvent, GroupSummary } from "./types";
@@ -347,12 +347,12 @@ export function requestCalendar(req: CalendarRequest): Promise<CalendarStatus | 
 
 /* ---------- 화면 글자 ---------- */
 
-/** "오늘 15:12" / "어제 21:03" / "11월 24일 09:30" (KST) */
+/** "오늘 15:12" / "어제 21:03" / "11월 24일 09:30" (표시 시간대) */
 export function syncedAtText(iso: string, now: number): string {
   const t = Date.parse(iso);
   const day = dateKeyOf(t);
   const today = dateKeyOf(now);
-  const time = new Date(t + 9 * 60 * 60 * 1000).toISOString().slice(11, 16);
+  const time = timeOf(iso);
   if (day === today) return `오늘 ${time}`;
   if (day === addDays(today, -1)) return `어제 ${time}`;
   const [, m, d] = day.split("-").map(Number);

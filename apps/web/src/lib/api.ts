@@ -4,6 +4,7 @@
 import { readEnvelope, type ApiErrorDetail } from "./envelope";
 import { EXPIRED_PATH } from "./auth";
 import { isOutage, MAINTENANCE_PATH, maintenanceUrl } from "./maintenance";
+import { allDayFromApi, allDayToApi } from "./all-day-zone";
 
 export class ApiError extends Error {
   code: string;
@@ -50,7 +51,7 @@ export async function api<T>(
     res = await fetch(`/api${path}`, {
       method: init.method ?? "GET",
       headers: sendsJson || init.headers ? { ...(sendsJson ? { "Content-Type": "application/json" } : {}), ...init.headers } : undefined,
-      body: init.form ?? (sendsJson ? JSON.stringify(init.body) : undefined),
+      body: init.form ?? (sendsJson ? JSON.stringify(allDayToApi(init.body)) : undefined),
       signal: init.signal,
       cache: "no-store",
     });
@@ -99,7 +100,7 @@ export async function api<T>(
   if (init.method && init.method !== "GET" && isWidgetPath(path) && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(WIDGET_DIRTY_EVENT));
   }
-  return env.data as T;
+  return allDayFromApi(env.data as T);
 }
 
 /** (#197) 위젯 스냅샷을 다시 만들 때 window 에 쏘는 이벤트 */
