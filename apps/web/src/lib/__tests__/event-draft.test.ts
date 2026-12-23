@@ -143,7 +143,7 @@ describe("빠른 추가 (span day)", () => {
   });
 
   it("종일 전환은 알림만 맞춘다 (시각은 그대로)", () => {
-    const d = run({ ...day("14:00", "15:00"), reminder: "HOUR_1" }, "day", { type: "allDay", value: true });
+    const d = run({ ...day("14:00", "15:00"), reminder: "HOUR_1", reminderDefaults: null }, "day", { type: "allDay", value: true });
     expect(d).toMatchObject({ allDay: true, reminder: "NONE", startTime: "14:00", endTime: "15:00" });
     const back = run({ ...d, reminder: "DAY_OF_0900" }, "day", { type: "allDay", value: false });
     expect(back.reminder).toBe("NONE");
@@ -164,7 +164,7 @@ describe("빠른 추가 (span day)", () => {
       endsAt: kstToIso("2026-11-21", "00:00"),
       allDay: false,
     });
-    expect(quickInput({ ...day(), title: "a", reminder: "MIN_10" }).reminder).toBe("MIN_10");
+    expect(quickInput({ ...day(), title: "a", reminder: "MIN_10", reminderDefaults: null }).reminder).toBe("MIN_10");
   });
 
   it("저장 본문: 종일은 그날 자정 ~ 다음 날 자정", () => {
@@ -173,7 +173,7 @@ describe("빠른 추가 (span day)", () => {
   });
 
   it("'자세히' 주소 값: 종일이어도 시각을 넘기고, 빈 제목과 알림 없음은 뺀다", () => {
-    const q = quickDetailQuery({ ...day("14:00", "15:00"), title: " 회의 ", allDay: true, reminder: "DAY_OF_0900" });
+    const q = quickDetailQuery({ ...day("14:00", "15:00"), title: " 회의 ", allDay: true, reminder: "DAY_OF_0900", reminderDefaults: null });
     expect(Object.fromEntries(q)).toEqual({ start: kstToIso(D, "14:00"), end: kstToIso(D, "15:00"), title: "회의", allDay: "1", reminder: "DAY_OF_0900" });
     expect(Object.fromEntries(quickDetailQuery({ ...day("", ""), title: "  " }))).toEqual({ start: kstToIso(D, "10:00"), end: kstToIso(D, "11:00") });
   });
@@ -234,7 +234,7 @@ describe("일정 폼 (span range)", () => {
   });
 
   it("종일 전환에서 알림이 맞지 않으면 없음", () => {
-    expect(run(range({ reminder: "HOUR_1" }), "range", { type: "allDay", value: true }).reminder).toBe("NONE");
+    expect(run(range({ reminder: "HOUR_1", reminderDefaults: null }), "range", { type: "allDay", value: true }).reminder).toBe("NONE");
     expect(run(range({ reminder: "NONE" }), "range", { type: "allDay", value: true }).reminder).toBe("NONE");
   });
 
@@ -570,5 +570,44 @@ describe("음력으로 고르기", () => {
       day: 16,
       leap: false,
     });
+  });
+});
+
+describe("새 일정 기본 알림 (#620, D-304)", () => {
+  const MINE = { timed: "HOUR_1", allDay: "DAY_BEFORE_0900" } as const;
+  const received = (d: EventDraft) => applyDraft(d, { type: "reminderDefaults", value: MINE }, "day");
+
+  it("고르지 않은 새 일정은 기본 알림으로 시작하고, 종일을 바꾸면 그쪽 기본값을 따라간다", () => {
+    const d = received(quickDraft(D));
+    expect(d.reminder).toBe("HOUR_1");
+    const allDay = applyDraft(d, { type: "allDay", value: true }, "day");
+    expect(allDay.reminder).toBe("DAY_BEFORE_0900");
+    expect(applyDraft(allDay, { type: "allDay", value: false }, "day").reminder).toBe("HOUR_1");
+  });
+
+  it("고르지 않았으면 보내지 않고(서버가 채운다), 직접 고른 없음은 보낸다", () => {
+    const d = { ...received(quickDraft(D)), title: "a" };
+    expect(quickInput(d)).not.toHaveProperty("reminder");
+    expect(eventInput(d, null)).not.toHaveProperty("reminder");
+    const none = applyDraft(d, { type: "reminder", value: "NONE" }, "day");
+    expect(quickInput(none).reminder).toBe("NONE");
+    expect(eventInput(none, null)?.reminder).toBe("NONE");
+  });
+
+  it("직접 고른 뒤 늦게 온 기본 알림은 고른 값을 덮지 않는다", () => {
+    const picked = applyDraft(quickDraft(D), { type: "reminder", value: "MIN_10" }, "day");
+    expect(received(picked).reminder).toBe("MIN_10");
+  });
+
+  it("'자세히' 로 넘어가도 직접 고른 없음은 유지되고, 고르지 않았으면 기본 알림을 따른다", () => {
+    const none = applyDraft(received(quickDraft(D)), { type: "reminder", value: "NONE" }, "day");
+    expect(received(newDraft({ today: D, query: quickDetailQuery(none) })).reminder).toBe("NONE");
+    expect(received(newDraft({ today: D, query: quickDetailQuery(received(quickDraft(D))) })).reminder).toBe("HOUR_1");
+  });
+
+  it("복제한 일정은 원본 알림 그대로 보낸다", () => {
+    const copy = received(draftFromEvent(loaded({ reminder: "NONE" }), true));
+    expect(copy.reminder).toBe("NONE");
+    expect(eventInput(copy, null)?.reminder).toBe("NONE");
   });
 });

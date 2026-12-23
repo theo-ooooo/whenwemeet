@@ -143,13 +143,14 @@ API 프로세스 메모리의 고정 창(fixed window) 카운터. API 는 한 �
 | GET | `/auth/apple` | 없음 | 쿼리 `next?` | 302 → Apple 인가 (앱.md 3.4). 웹 전용 |
 | POST | `/auth/apple/callback` | 없음 | form_post `code`, `state`, `id_token`, `user?` | 302 → 웹 `/auth/callback?token=` (앱.md 3.4) |
 | POST | `/auth/handoff` | 없음 | `{ handoff, verifier }` | `{ data: { token } }`. 웹 서버만 호출, 앱.md 2.2. 성공 시 `User.lastAppLoginAt = now` (#188, D-97. 응답 그대로) |
-| GET | `/me` | 유저 | - | `{ data: { id, nickname, profileImageUrl, createdAt, startCalendar, birthday } }`. `startCalendar` 는 처음 여는 달력 (#300, 아래 StartCalendar), `birthday` 는 내 생일 (#305, 2.4 BirthdaySettings). (#450) `assistant: { available, consented, dailyLimit, usedToday }` AI 비서 (2.15). (#515) `role: 'user'\|'admin'`, `isAdmin`, `hasUnreadNotice` (2.16) |
+| GET | `/me` | 유저 | - | `{ data: { id, nickname, profileImageUrl, createdAt, startCalendar, birthday } }`. `startCalendar` 는 처음 여는 달력 (#300, 아래 StartCalendar), `birthday` 는 내 생일 (#305, 2.4 BirthdaySettings). (#450) `assistant: { available, consented, dailyLimit, usedToday }` AI 비서 (2.15). (#515) `role: 'user'\|'admin'`, `isAdmin`, `hasUnreadNotice` (2.16). (#620) `defaultReminders: { timed, allDay }` 새 일정 기본 알림 |
 | PATCH | `/me` | 유저 | `{ nickname }` (1~20자, 공백만 불가) | `{ data: { id, nickname, profileImageUrl, createdAt } }`. 닉네임은 우리 서비스 값이며 소셜 프로필과 독립 |
 | POST | `/me/avatar` | 유저 | `multipart/form-data` 필드 `file` (jpeg/png/webp/heic, 10MB 이하) | `{ data: { profileImageUrl } }`. 서버가 512×512 로 리사이즈해 webp 로 R2 에 저장하고 `File(kind: AVATAR)` 행 생성, `User.avatarFileId` 교체, 이전 File 행과 객체는 삭제. 응답의 `profileImageUrl` 은 `R2_PUBLIC_BASE_URL` + `File.key` (DB 에 도메인을 저장하지 않음, 결정기록 D-56) |
 | DELETE | `/me/avatar` | 유저 | - | `{ data: { profileImageUrl: null } }`. File 행과 R2 객체 삭제 후 기본 아바타(이니셜) |
 | PATCH | `/me/start-calendar` | 유저 | `{ mode: 'LAST'\|'PERSONAL'\|'GROUP', groupId?: number \| null }` | `{ data: StartCalendar }`. (#300, D-191) 짝: GROUP 이면 `groupId` 필수, LAST 와 PERSONAL 은 `groupId` 없음 또는 null. 짝이 틀리거나 `mode` 가 셋 밖이면 400 VALIDATION_FAILED (`field: 'groupId'`). GROUP 인데 내 팀이 아니면(없는 팀 포함) 403 FORBIDDEN. 개인 팀을 GROUP 으로 고르면 400 VALIDATION_FAILED ("내 달력" 은 PERSONAL) |
 | PATCH | `/me/birthday` | 유저 | `{ date: 'MM-DD' \| null, reminders?, calendar?, isLeapMonth? }` | `{ data: BirthdaySettings }`. (#305, D-230, D-232) `date` 는 필수 키, 월일만(2월 29일 허용), `null` 은 지우기. 형식이 틀리거나 없는 날(02-30), 키 없음은 400 VALIDATION_FAILED (`field: 'date'`). `reminders` 는 기념일과 같은 검사, 생략은 그대로(처음 `['DAY_OF']`). (#562, D-297) `calendar` 생략은 `SOLAR`, `LUNAR` 면 `date` 가 음력 월일(1~30일, 02-30 도 받음). `isLeapMonth: true` 는 음력만(양력이면 400 `field: 'isLeapMonth'`). 지우면 `SOLAR`, `false` 로 돌아간다 |
 | PATCH | `/me/lunar-display` | 유저 | `{ showLunar: boolean }` | `{ data: { showLunar } }`. (#562, D-297) 달력 칸에 음력 날짜 작게 보이기. 기본 끔. `GET /me` 의 `showLunar` 로 읽는다. 불리언이 아니면 400 |
+| PATCH | `/me/default-reminders` | 유저 | `{ timed?: 'NONE'\|'AT_START'\|'MIN_10'\|'HOUR_1'\|'DAY_1', allDay?: 'NONE'\|'DAY_OF_0900'\|'DAY_BEFORE_0900' }` | `{ data: { timed, allDay } }`. (#620, D-304) 새 일정 기본 알림. 보낸 칸만 바꾼다. `GET /me` 의 `defaultReminders` 로 읽는다. 종류에 맞지 않는 값, null 은 400. 일정 생성에서 `reminder` 를 생략하면 이 값이 들어간다 |
 | DELETE | `/me` | 유저 | - | `{ data: { ok: true } }`. 회원 탈퇴 (2.7). `File(ownerId = me)` 전부 객체 삭제 후 행 삭제. (#198) 내가 요청한 이메일 연결 메일 행도 지운다 |
 
 **로그인 방법 (#198, D-257)** — 카카오, Apple, 이메일을 한 사용자에 연결하고 해제한다. 연결은 **세션(최근 로그인, JWT `iat` 10분 이내) + 두 번째 로그인의 소유 증명** 둘 다로만 한다. 자동 병합(같은 이메일) 없음. POST 응답은 `Cache-Control: no-store`, 요청 제한 `login`
@@ -258,7 +259,7 @@ MEMBER_COLORS = ['#F26D6D','#F2994A','#F2C94C','#6FCF97','#56CCF2','#5B6CF4','#A
 EventInput = { title: string(1~50), startsAt: ISO, endsAt: ISO, allDay: boolean, memo?: string(≤500),
                repeat?: 'WEEKLY'|'BIWEEKLY'|'MONTHLY'|'YEARLY'|'YEARLY_LUNAR'|null,   // 생략/null = 한 번짜리 (#187)
                repeatUntil?: 'YYYY-MM-DD'|null,                        // KST, 그날 시작하는 회차 포함. 생략/null = 계속
-               reminder?: EventReminder,                               // (#188) 생성에서 생략 = 'NONE', 수정에서 생략 = 그대로 (2.8)
+               reminder?: EventReminder,                               // (#188) 생성에서 생략 = 만든 사람의 기본 알림(#620, D-304. 고르지 않았으면 NONE), 수정에서 생략 = 그대로 (2.8)
                participants?: 'ALL'|number[],                          // (#248) 'ALL' = 지금 멤버 전원(#444 부터 id 목록으로 저장, D-263), 배열 = 멤버 userId. 생성에서 생략 = [요청자], 수정에서 생략 = 그대로
                color?: string|null,                                    // (#343) MEMBER_COLORS 키 하나(대소문자 무시, 대문자로 저장). null = 자동. 생성에서 생략 = null, 수정에서 생략 = 그대로
                lunarInput?: boolean }                                  // (#566) 날짜를 음력으로 골라 넣었는지. 생성에서 생략 = false, 수정에서 생략 = 그대로

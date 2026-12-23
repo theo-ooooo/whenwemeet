@@ -11,8 +11,8 @@ import { normalizePick, participantsBody, pickOf, samePick, type ParticipantPick
 import { participantsParam } from "./assistant";
 import { lunarPickError, lunarToSolar, solarToLunar, type CalendarKind, type LunarDate } from "./lunar";
 import { followingUntil, formRepeatOf, keepsLoadedTimes } from "./recurrence";
-import { reminderAfterAllDayChange, reminderOf, reminderToSend } from "./reminder";
-import type { EventDetailData, EventInput, EventPatchInput, EventReminder, EventScope, PlaceCandidate, Repeat } from "./types";
+import { defaultReminder, NO_REMINDER_DEFAULTS, reminderAfterAllDayChange, reminderOf, reminderToSend } from "./reminder";
+import type { EventDetailData, EventInput, EventPatchInput, EventReminder, EventScope, PlaceCandidate, ReminderDefaults, Repeat } from "./types";
 
 // 서버 기준(코드포인트) 글자 수 (#63)
 export const TITLE_MAX = 50;
@@ -39,6 +39,11 @@ export type EventDraft = {
   untilDate: string;
   /** 알림 시각 (#188). 종일을 바꾸면 맞지 않는 값은 없음으로 */
   reminder: EventReminder;
+  /**
+   * (#620, D-304) 직접 고르지 않은 새 일정이면 내 기본 알림. 종일을 바꾸면 알림이 그쪽 기본값을 따라간다.
+   * 직접 골랐거나("없음" 포함) 불러온 일정(수정, 복제)이면 null
+   */
+  reminderDefaults: ReminderDefaults | null;
   /** 참여자 (#248). null = 새 일정 기본값 "나" */
   pick: ParticipantPick | null;
   /** (#343) 일정 색. null = 자동(참여자 색) */
@@ -62,6 +67,8 @@ export type DraftAction =
   | { type: "untilOn"; value: boolean }
   | { type: "untilDate"; value: string }
   | { type: "reminder"; value: EventReminder }
+  /** (#620) 내 기본 알림을 받았다. 직접 고른 뒤나 불러온 일정이면 아무것도 바꾸지 않는다 */
+  | { type: "reminderDefaults"; value: ReminderDefaults }
   /** 참여자 시트 완료. 새 일정에서 기본값([나]) 그대로 고르면 null 로 둔다 (작성 중으로 보지 않게) */
   | { type: "pick"; value: ParticipantPick; meId: number | null }
   | { type: "color"; value: string | null }
@@ -86,6 +93,7 @@ const BLANK: EventDraft = {
   untilOn: false,
   untilDate: "",
   reminder: "NONE",
+  reminderDefaults: NO_REMINDER_DEFAULTS,
   pick: null,
   color: null,
   place: NO_PLACE,
@@ -119,6 +127,7 @@ export function newDraft(o: { start?: string | null; end?: string | null; query?
     endDate: dateKeyOf(end),
     endTime: timeOf(end),
     reminder: reminderAfterAllDayChange(reminderOf(q?.get("reminder") ?? null), allDay),
+    reminderDefaults: q?.has("reminder") ? null : NO_REMINDER_DEFAULTS,
     // (#450) AI 비서 [고치기] (D-273): 참여자(쉼표 id, 지금 멤버가 아닌 id 는 폼이 거른다), 직접 적은 장소(100자)
     pick: participantsParam(q?.get("participants")),
     place: q?.get("place")?.trim() ? typePlace(q.get("place")!.trim()) : NO_PLACE,
@@ -142,6 +151,7 @@ export function draftFromEvent(ev: EventDetailData, copy: boolean): EventDraft {
     untilOn: Boolean(formRepeat.until),
     untilDate: formRepeat.until ?? "",
     reminder: reminderOf(ev.reminder),
+    reminderDefaults: null,
     pick: pickOf(ev),
     color: ev.color ?? null,
     place: draftPlaceOf(ev.place),
@@ -176,7 +186,9 @@ export function applyDraft(d: EventDraft, a: DraftAction, span: DraftSpan): Even
     case "untilDate":
       return { ...d, untilDate: a.value };
     case "reminder":
-      return { ...d, reminder: a.value };
+      return { ...d, reminder: a.value, reminderDefaults: null };
+    case "reminderDefaults":
+      return d.reminderDefaults ? { ...d, reminderDefaults: a.value, reminder: defaultReminder(a.value, d.allDay) } : d;
     case "pick":
       return { ...d, pick: d.pick === null && a.meId !== null && samePick(a.value, [a.meId]) ? null : normalizePick(a.value) };
     case "color":
@@ -205,7 +217,8 @@ function pickLunar(d: EventDraft, lunar: LunarDate, span: DraftSpan): EventDraft
 
 /** 종일 전환. 알림은 맞지 않으면 없음. 일정 폼은 종일을 켜면 종료일이 시작일보다 앞서지 않게, 끄면 같은 날 거꾸로 된 시각을 1시간 뒤로 */
 function toggleAllDay(d: EventDraft, allDay: boolean, span: DraftSpan): EventDraft {
-  const next = { ...d, allDay, reminder: reminderAfterAllDayChange(d.reminder, allDay) };
+  const reminder = d.reminderDefaults ? defaultReminder(d.reminderDefaults, allDay) : reminderAfterAllDayChange(d.reminder, allDay);
+  const next = { ...d, allDay, reminder };
   if (span === "day") return next;
   if (allDay && next.endDate < next.startDate) next.endDate = next.startDate;
   if (!allDay && next.endDate === next.startDate && next.endTime <= next.startTime) {
@@ -329,10 +342,15 @@ export function draftChanged(d: EventDraft, initial: EventDraft): boolean {
 
 /* ---------- 보낼 본문 ---------- */
 
-/** 빠른 추가 저장 본문. 알림은 "없음" 이면 생략 */
+/** (#620) 새 일정에 보낼 알림. 직접 고르지 않았으면 생략하고 서버가 내 기본 알림을 넣는다 (D-304) */
+function newReminder(d: EventDraft): EventReminder | undefined {
+  return d.reminderDefaults ? undefined : d.reminder;
+}
+
+/** 빠른 추가 저장 본문 */
 export function quickInput(d: EventDraft): EventInput {
   const t = draftTimes(d)!;
-  const sent = reminderToSend(d.reminder, null);
+  const sent = newReminder(d);
   return { title: d.title.trim(), startsAt: t.startsAt, endsAt: t.endsAt, allDay: d.allDay, ...(sent ? { reminder: sent } : {}) };
 }
 
@@ -341,19 +359,20 @@ export function quickDetailQuery(d: EventDraft): URLSearchParams {
   const q = new URLSearchParams({ start: kstToIso(d.startDate, d.startTime || "10:00"), end: kstToIso(d.startDate, d.endTime || "11:00") });
   if (d.title.trim()) q.set("title", d.title.trim());
   if (d.allDay) q.set("allDay", "1");
-  if (d.reminder !== "NONE") q.set("reminder", d.reminder);
+  // (#620) 직접 고른 값은 "없음" 도 넘긴다. 고르지 않았으면 폼이 내 기본 알림으로 시작한다
+  if (!d.reminderDefaults) q.set("reminder", d.reminder);
   return q;
 }
 
 /**
  * 일정 폼의 기본 본문 (반복, 참여자, 색 제외. 장소는 포함, #199). 날짜가 비면 null.
  * 수정에서 메모를 비우면 "" 를 보내 지운다 (생략하면 서버가 기존 메모를 유지한다).
- * 알림은 생성에서 "없음" 이면 생략, 수정은 API 가 아는 필드면 늘 싣는다 (lib/reminder reminderToSend)
+ * 알림은 생성에서 직접 고르지 않았으면 생략(#620), 수정은 API 가 아는 필드면 늘 싣는다 (lib/reminder reminderToSend)
  */
 export function eventInput(d: EventDraft, editing: { reminder?: unknown } | null): EventInput | null {
   const t = draftTimes(d);
   if (!t) return null;
-  const sentReminder = reminderToSend(d.reminder, editing);
+  const sentReminder = editing ? reminderToSend(d.reminder, editing) : newReminder(d);
   // (#199) 장소: 새 일정은 비면 생략, 수정은 비면 null(지우기). "이 일정만" 이면 그 회차에만
   const sentPlace = placeBody(d.place, Boolean(editing));
   return {

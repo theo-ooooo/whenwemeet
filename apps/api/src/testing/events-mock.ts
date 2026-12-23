@@ -30,6 +30,10 @@ export function eventsServiceWith(
   events: object,
   memberships: MembershipService,
   responses: object,
+  // (#620) 기본 알림을 정하지 않은 사람
+  users: object = {
+    findDefaultReminders: async () => ({ timed: 'NONE', allDay: 'NONE' }),
+  },
 ): EventsService {
   const repo = events as never;
   return new EventsService(
@@ -41,5 +45,6 @@ export function eventsServiceWith(
     memberships,
     responses as never,
     new EventSeriesService(repo, repo, memberships),
+    users as never,
   );
 }

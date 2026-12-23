@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/push", () => ({ maybeOpenPushPrompt: vi.fn() }));
 vi.mock("@/hooks", async () => ({
   messageOf: (_e: unknown, f: string) => f,
+  useMe: () => ({ data: null }),
   useCreateEvent: () => ({ mutate, isPending: false, error: null }),
   useEventDraft: (await vi.importActual<typeof import("@/hooks/useEventDraft")>("@/hooks/useEventDraft")).useEventDraft,
 }));

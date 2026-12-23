@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useRegisterPushDevice, useRemovePushDevice } from "@/hooks";
 import { appSupportsPush, requestPushStatus, type PushStatus } from "./app-bridge";
-import { forgetPushToken, lastPut, rememberPushToken, storedPushToken, syncAction } from "./push";
+import { forgetPushToken, lastPut, notePushStatus, rememberPushToken, storedPushToken, syncAction } from "./push";
 
 /** 셸 응답 하나로 등록/정리를 한다. 등록에 성공하면 true */
 export function usePushRegistrar() {
@@ -14,6 +14,8 @@ export function usePushRegistrar() {
 
   return useCallback(
     async (status: PushStatus | null): Promise<boolean> => {
+      // (#621) 달력 위 꺼짐 안내 띠도 같은 상태를 본다
+      notePushStatus(status);
       const action = syncAction(status, storedPushToken(), lastPut(), Date.now());
       if (action.kind === "put") {
         const { token, platform, appVersion } = action.status;

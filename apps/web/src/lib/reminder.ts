@@ -1,6 +1,6 @@
 // (#188) 일정 알림 시각 선택지와 검증 (푸시-알림.md 4-1, D-84). React 를 import 하지 않는다 (단위 테스트 대상)
 // 서버 apps/api/src/push/remind-at.ts 와 같은 값. 시간 일정과 종일 일정의 선택지가 다르다
-import type { EventReminder } from "./types";
+import type { EventReminder, ReminderDefaults } from "./types";
 
 /** 시간 일정 선택지 (화면 순서) */
 export const TIMED_REMINDERS: readonly EventReminder[] = ["NONE", "AT_START", "MIN_10", "HOUR_1", "DAY_1"];
@@ -16,6 +16,14 @@ export const REMINDER_LABEL: Record<EventReminder, string> = {
   DAY_OF_0900: "당일 오전 9시",
   DAY_BEFORE_0900: "전날 오전 9시",
 };
+
+/** (#620) 기본 알림을 정하지 않은 사람 */
+export const NO_REMINDER_DEFAULTS: ReminderDefaults = { timed: "NONE", allDay: "NONE" };
+
+/** (#620) 종일 여부에 맞는 기본 알림 */
+export function defaultReminder(d: ReminderDefaults, allDay: boolean): EventReminder {
+  return allDay ? d.allDay : d.timed;
+}
 
 const ALL: readonly EventReminder[] = ["NONE", "AT_START", "MIN_10", "HOUR_1", "DAY_1", "DAY_OF_0900", "DAY_BEFORE_0900"];
 
@@ -46,11 +54,11 @@ export function reminderAfterAllDayChange(r: EventReminder, allDay: boolean): Ev
 }
 
 /**
- * 요청 본문에 reminder 를 실을지. 생성은 "없음" 이면 생략(서버 기본 NONE),
- * 수정은 불러온 일정에 reminder 가 있으면(API 가 아는 필드) 늘 싣는다. 옛 API 에 모르는 필드를 보내 400 이 나지 않게 한다
+ * 수정 요청 본문에 reminder 를 실을지 (생성은 lib/event-draft newReminder).
+ * 불러온 일정에 reminder 가 있으면(API 가 아는 필드) 늘 싣는다. 옛 API 에 모르는 필드를 보내 400 이 나지 않게 한다
  */
-export function reminderToSend(r: EventReminder, loaded: { reminder?: unknown } | null): EventReminder | undefined {
-  if (loaded && loaded.reminder !== undefined) return r;
+export function reminderToSend(r: EventReminder, loaded: { reminder?: unknown }): EventReminder | undefined {
+  if (loaded.reminder !== undefined) return r;
   return r === "NONE" ? undefined : r;
 }
 

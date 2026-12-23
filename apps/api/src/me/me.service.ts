@@ -10,6 +10,7 @@ import { NoticesService } from '../notices/notices.service.js';
 import {
   AccountCleanupPlan,
   type BirthdayRow,
+  type DefaultReminders,
   type StartCalendarRow,
   UsersRepository,
 } from '../users/users.repository.js';
@@ -52,6 +53,8 @@ export type MeProfile = AuthUser & {
   hasUnreadNotice: boolean;
   /** (#562) 달력 칸에 음력 날짜 보이기 (D-297) */
   showLunar: boolean;
+  /** (#620) 새 일정 기본 알림 (D-304) */
+  defaultReminders: DefaultReminders;
 };
 
 const NO_BIRTHDAY: BirthdaySettings = {
@@ -96,15 +99,23 @@ export class MeService {
 
   /** GET /me (#300). 가드가 읽은 사용자 + 처음 여는 달력. (#450) AI 비서 상태. (#515) 역할(DB 값), 새 공지 */
   async getProfile(user: AuthUser): Promise<MeProfile> {
-    const [start, birthday, assistant, role, hasUnreadNotice, showLunar] =
-      await Promise.all([
-        this.users.findStartCalendar(user.id),
-        this.users.findBirthday(user.id),
-        this.assistant.status(user.id),
-        this.users.findRole(user.id),
-        this.notices.hasUnread(user.id),
-        this.users.findShowLunar(user.id),
-      ]);
+    const [
+      start,
+      birthday,
+      assistant,
+      role,
+      hasUnreadNotice,
+      showLunar,
+      defaultReminders,
+    ] = await Promise.all([
+      this.users.findStartCalendar(user.id),
+      this.users.findBirthday(user.id),
+      this.assistant.status(user.id),
+      this.users.findRole(user.id),
+      this.notices.hasUnread(user.id),
+      this.users.findShowLunar(user.id),
+      this.users.findDefaultReminders(user.id),
+    ]);
     const myRole: UserRole = role ?? 'user';
     return {
       ...user,
@@ -115,6 +126,7 @@ export class MeService {
       isAdmin: myRole === 'admin',
       hasUnreadNotice,
       showLunar,
+      defaultReminders,
     };
   }
 
@@ -124,6 +136,14 @@ export class MeService {
     showLunar: boolean,
   ): Promise<{ showLunar: boolean }> {
     return { showLunar: await this.users.updateShowLunar(userId, showLunar) };
+  }
+
+  /** (#620) PATCH /me/default-reminders. 이미 만든 일정은 바뀌지 않는다 (D-304) */
+  updateDefaultReminders(
+    userId: number,
+    patch: Partial<DefaultReminders>,
+  ): Promise<DefaultReminders> {
+    return this.users.updateDefaultReminders(userId, patch);
   }
 
   /** (#450) POST /me/assistant-consent. 멱등 (이미 했으면 처음 값 그대로, D-270) */

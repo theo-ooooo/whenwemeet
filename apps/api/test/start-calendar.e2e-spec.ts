@@ -76,6 +76,7 @@ describe('처음 여는 달력 (e2e)', () => {
       'assistant',
       'birthday',
       'createdAt',
+      'defaultReminders',
       'hasUnreadNotice',
       'id',
       'isAdmin',

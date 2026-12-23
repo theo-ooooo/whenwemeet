@@ -50,6 +50,8 @@ export type Repeat = "WEEKLY" | "BIWEEKLY" | "MONTHLY" | "YEARLY" | "YEARLY_LUNA
 
 /** (#188) 일정 알림 시각 (푸시-알림.md 4-1, 7-2). 기본 NONE */
 export type EventReminder = "NONE" | "AT_START" | "MIN_10" | "HOUR_1" | "DAY_1" | "DAY_OF_0900" | "DAY_BEFORE_0900";
+/** (#620) 새 일정 기본 알림. 시간 일정, 종일 일정 따로 (D-304) */
+export type ReminderDefaults = { timed: EventReminder; allDay: EventReminder };
 
 /** (#188) 내 정보 > 알림 의 종류 토글 4개 (7-1). 계정 단위 */
 /** (#277) weekly 주간 요약(기본 켬), weeklyNudge 다 같이 비는 시간(조용한 팀 깨우기, 기본 끔 D-204) */
@@ -356,6 +358,8 @@ export type Me = {
   birthday?: BirthdaySettings;
   /** (#562) 달력 칸에 음력 날짜 보이기 (D-297). GET /me 에만, 옛 API 는 없음 = 끔 */
   showLunar?: boolean;
+  /** (#620) 새 일정 기본 알림 (D-304). 옛 API 는 없음 */
+  defaultReminders?: ReminderDefaults;
   /** (#450) AI 비서. GET /me 에만 있다. 옛 API 는 없음 = 버튼을 그리지 않는다 */
   assistant?: AssistantMeta;
   /** (#515) 역할과 관리자 여부, 안 본 공지가 있는지. GET /me 에만 있다 (D-285) */

@@ -77,6 +77,9 @@ model User {
   birthdayLeapMonth Boolean   @default(false)
   /// (#562) 달력 칸에 음력 날짜 작게 보이기. 기본 끔 (D-297)
   showLunar         Boolean   @default(false)
+  /// (#620) 새 일정 기본 알림. 시간 일정, 종일 일정 따로. 일정 폼의 처음 값으로만 쓴다 (D-304)
+  defaultTimedReminder  EventReminder @default(NONE)
+  defaultAllDayReminder EventReminder @default(NONE)
   /// (#450) AI 비서 처음 쓸 때 안내에 동의한 시각. null = 아직 (D-270)
   assistantConsentAt DateTime?
   /// (#515) 역할. admin 은 공지 작성과 사용자 역할 변경(관리자 화면). 첫 관리자는 운영자가 SQL 로 지정 (D-285)

@@ -23,6 +23,8 @@ vi.mock("@/hooks", () => ({
   useUpdateNotificationSettings: () => ({ mutate, isPending: false, error: null }),
 }));
 
+vi.mock("../notification-settings/DefaultReminderGroup", () => ({ DefaultReminderGroup: () => null }));
+
 const { NotificationSettingsScreen } = await import("../NotificationSettingsScreen");
 
 const DEFAULTS: NotificationSettings = {

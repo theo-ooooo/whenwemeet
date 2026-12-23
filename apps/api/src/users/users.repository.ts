@@ -22,6 +22,7 @@ import {
 import type { CalendarType, UserRole } from '../generated/prisma/enums.js';
 import { MembershipsRepository } from '../memberships/memberships.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { EventReminder } from '../push/remind-at.js';
 
 /** 사진은 File 의 provider/key 로 읽는다 (결정기록 D-38, D-56). 밖으로는 `toUserSummary` 로 `profileImageUrl` 로 바꿔 내보낸다 */
 export const USER_SELECT = {
@@ -152,6 +153,17 @@ type DeviceRow = {
   appVersion: string;
   lastSeenAt: Date;
 };
+
+/** (#620) 새 일정 기본 알림 (D-304) */
+export interface DefaultReminders {
+  timed: EventReminder;
+  allDay: EventReminder;
+}
+
+const DEFAULT_REMINDERS_SELECT = {
+  defaultTimedReminder: true,
+  defaultAllDayReminder: true,
+} as const;
 
 const PLATFORM_ORDER: readonly AdminPlatform[] = ['ios', 'android', 'web'];
 
@@ -403,6 +415,37 @@ export class UsersRepository {
       select: { showLunar: true },
     });
     return row.showLunar;
+  }
+
+  /** (#620) 새 일정 기본 알림. 사용자가 없으면 둘 다 없음 */
+  async findDefaultReminders(id: number): Promise<DefaultReminders> {
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      select: DEFAULT_REMINDERS_SELECT,
+    });
+    return {
+      timed: row?.defaultTimedReminder ?? 'NONE',
+      allDay: row?.defaultAllDayReminder ?? 'NONE',
+    };
+  }
+
+  /** (#620) 새 일정 기본 알림 저장. undefined 인 칸은 그대로 */
+  async updateDefaultReminders(
+    id: number,
+    patch: Partial<DefaultReminders>,
+  ): Promise<DefaultReminders> {
+    const row = await this.prisma.user.update({
+      where: { id },
+      data: {
+        defaultTimedReminder: patch.timed,
+        defaultAllDayReminder: patch.allDay,
+      },
+      select: DEFAULT_REMINDERS_SELECT,
+    });
+    return {
+      timed: row.defaultTimedReminder,
+      allDay: row.defaultAllDayReminder,
+    };
   }
 
   /** (#515) 역할. 사용자가 없으면 null (D-285). 관리자 판정은 매 요청 이 값으로 한다 */

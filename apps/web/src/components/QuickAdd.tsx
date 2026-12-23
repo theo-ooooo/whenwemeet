@@ -11,7 +11,7 @@ import { NameField } from "./NameField";
 import { TimeList, TimePicker } from "./pickers";
 import { ReminderInline } from "./ReminderPicker";
 import { Button, CloseButton, InlineError, RowButton, RowGroup, ToggleRow } from "./ui";
-import { messageOf, useCreateEvent, useEventDraft } from "@/hooks";
+import { messageOf, useCreateEvent, useEventDraft, useMe } from "@/hooks";
 import { haptic } from "@/lib/app-bridge";
 import { maybeOpenPushPrompt } from "@/lib/push";
 import { REMINDER_LABEL } from "@/lib/reminder";
@@ -40,7 +40,9 @@ export function QuickAddForm({ groupId, date, onClose, onBack, onSaved, titleId,
   const router = useRouter();
   const ids = useId();
   // 값과 시작/종료 연동(길이 유지, 종료 보정, 자정에서 멈춤)은 일정 폼과 같은 lib/event-draft (#359). 하루 안이라 span "day"
-  const { draft, touched, dispatch, touch } = useEventDraft("day", () => quickDraft(date, initialStart));
+  const { draft, touched, dispatch, touch } = useEventDraft("day", () => quickDraft(date, initialStart), {
+    reminderDefaults: useMe().data?.defaultReminders,
+  });
   const { title, allDay, startTime: start, endTime: end, reminder } = draft;
   // 펼친 시각 목록(시작, 종료 중 하나). 알림 목록은 시트 안이라 줄 아래로 따로 펼친다 (#188, 8장 "빠른 추가 시트 포함")
   const [timeOpen, setTimeOpen] = useState<"start" | "end" | null>(null);

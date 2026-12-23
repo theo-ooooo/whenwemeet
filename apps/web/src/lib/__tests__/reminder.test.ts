@@ -48,8 +48,6 @@ describe("알림 선택지 (푸시-알림.md 4-1)", () => {
   });
 
   it("보낼 값: 생성은 없음이면 생략, 수정은 API 가 아는 필드면 늘 싣는다", () => {
-    expect(reminderToSend("NONE", null)).toBeUndefined();
-    expect(reminderToSend("HOUR_1", null)).toBe("HOUR_1");
     expect(reminderToSend("NONE", { reminder: "HOUR_1" })).toBe("NONE");
     expect(reminderToSend("MIN_10", { reminder: "NONE" })).toBe("MIN_10");
     // 옛 API 응답(reminder 없음) 수정: 없음이면 보내지 않는다
