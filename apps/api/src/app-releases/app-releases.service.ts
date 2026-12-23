@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { AdminActionsRepository } from '../admin/admin-actions.repository.js';
 import { ApiException } from '../common/errors.js';
 import type { AppPlatform } from '../generated/prisma/enums.js';
 import { compareVersions } from './app-version.js';
@@ -62,10 +61,7 @@ function describe(row: AppReleaseRow): string {
 /** (#539) 앱 업데이트 안내 (api.md 2.17, D-292). 읽기는 누구나, 고치기는 관리자만 */
 @Injectable()
 export class AppReleasesService {
-  constructor(
-    private readonly releases: AppReleasesRepository,
-    private readonly actions: AdminActionsRepository,
-  ) {}
+  constructor(private readonly releases: AppReleasesRepository) {}
 
   /** GET /app/version?platform= */
   async get(platform: AppPlatform): Promise<AppRelease> {
@@ -110,14 +106,13 @@ export class AppReleasesService {
         { field: 'minVersion', message: MIN_ABOVE_LATEST },
       ]);
     }
-    const row = await this.releases.upsert(platform, data);
-    await this.actions.record({
+    const row = await this.releases.upsertTx(platform, data, (saved) => ({
       adminId,
       action: 'app_release_update',
       targetType: 'app_release',
-      targetId: row.id,
-      reason: describe(row),
-    });
+      targetId: saved.id,
+      reason: describe(saved),
+    }));
     return toRelease(platform, row);
   }
 }

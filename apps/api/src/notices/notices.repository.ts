@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import {
+  type AdminActionInput,
+  recordActionTx,
+} from '../admin/admin-actions.repository.js';
 import type { NoticeKind } from '../generated/prisma/enums.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
 import { PushNotificationsRepository } from '../push/push-notifications.repository.js';
 
 /** (#515) 공지 저장소 (D-285) */
@@ -160,29 +164,34 @@ export class NoticesRepository {
     return true;
   }
 
-  /** (#528) pushAt 을 주면 같은 트랜잭션에서 pushedAt 을 적고 공지 푸시를 예약한다 (게시된 공지만, 서비스가 확인) */
-  create(
+  /**
+   * 조치 기록 notice_create 까지 한 트랜잭션.
+   * (#528) pushAt 을 주면 같은 트랜잭션에서 pushedAt 을 적고 공지 푸시를 예약한다 (게시된 공지만, 서비스가 확인)
+   */
+  createTx(
     data: Required<Pick<NoticeWrite, 'title' | 'body' | 'kind'>> &
       NoticeWrite & { createdById: number },
     pushAt: Date | null = null,
   ): Promise<NoticeRow> {
-    if (pushAt === null)
-      return this.prisma.notice.create({ data, select: NOTICE_SELECT });
+    const adminId = data.createdById;
     return this.prisma.$transaction(async (tx) => {
       const row = await tx.notice.create({
         data: { ...data, pushedAt: pushAt },
         select: NOTICE_SELECT,
       });
-      await this.push.scheduleNoticeTx(tx, row.id, pushAt);
+      await recordNoticeTx(tx, adminId, 'notice_create', row.id);
+      if (pushAt !== null)
+        await this.schedulePushTx(tx, adminId, row.id, pushAt);
       return row;
     });
   }
 
   /**
-   * 없으면 null. (#528) pushAt 을 주면 같은 트랜잭션에서 "아직 안 보냈고 게시된" 공지일 때만 pushedAt 을 적고 푸시를 예약한다.
+   * 없으면 null. 조치 기록 notice_update 까지 한 트랜잭션. (#528) pushAt 을 주면 같은 트랜잭션에서 "아직 안 보냈고 게시된" 공지일 때만 pushedAt 을 적고 푸시를 예약한다.
    * 그 조건이 깨졌으면(동시에 두 번 누름) NoticeAlreadyPushedError 를 던져 고친 내용까지 되돌린다
    */
-  async update(
+  async updateTx(
+    adminId: number,
     id: number,
     data: NoticeWrite,
     pushAt: Date | null = null,
@@ -190,22 +199,38 @@ export class NoticesRepository {
     return this.prisma.$transaction(async (tx) => {
       const { count } = await tx.notice.updateMany({ where: { id }, data });
       if (count === 0) return null;
+      await recordNoticeTx(tx, adminId, 'notice_update', id);
       if (pushAt !== null) {
         const marked = await tx.notice.updateMany({
           where: { id, pushedAt: null, publishedAt: { not: null } },
           data: { pushedAt: pushAt },
         });
         if (marked.count !== 1) throw new NoticeAlreadyPushedError();
-        await this.push.scheduleNoticeTx(tx, id, pushAt);
+        await this.schedulePushTx(tx, adminId, id, pushAt);
       }
       return tx.notice.findUnique({ where: { id }, select: NOTICE_SELECT });
     });
   }
 
-  /** 지웠으면 true */
-  async remove(id: number): Promise<boolean> {
-    const { count } = await this.prisma.notice.deleteMany({ where: { id } });
-    return count > 0;
+  /** 공지 삭제와 조치 기록 notice_delete. 지웠으면 true */
+  removeTx(adminId: number, id: number): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.notice.deleteMany({ where: { id } });
+      if (count === 0) return false;
+      await recordNoticeTx(tx, adminId, 'notice_delete', id);
+      return true;
+    });
+  }
+
+  /** (#528) 공지 푸시 예약과 조치 기록 notice_push */
+  private async schedulePushTx(
+    tx: Db,
+    adminId: number,
+    id: number,
+    pushAt: Date,
+  ): Promise<void> {
+    await this.push.scheduleNoticeTx(tx, id, pushAt);
+    await recordNoticeTx(tx, adminId, 'notice_push', id);
   }
 
   private async page(
@@ -226,4 +251,18 @@ export class NoticesRepository {
       nextCursor: rows.length > limit ? items[items.length - 1].id : null,
     };
   }
+}
+
+function recordNoticeTx(
+  db: Db,
+  adminId: number,
+  action: AdminActionInput['action'],
+  targetId: number,
+): Promise<void> {
+  return recordActionTx(db, {
+    adminId,
+    action,
+    targetType: 'notice',
+    targetId,
+  });
 }

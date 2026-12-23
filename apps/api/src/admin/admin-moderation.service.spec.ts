@@ -2,14 +2,12 @@ import { NotificationPreferencesRepository } from '../notification-preferences/n
 import { PREFERENCE_DEFAULTS } from '../notification-preferences/notification-preferences.js';
 import { mockRepository, RepositoryMock } from '../testing/repository-mock.js';
 import { UsersRepository } from '../users/users.repository.js';
-import { AdminActionsRepository } from './admin-actions.repository.js';
 import {
   type AdminEventDetail,
   type AdminGroupDetail,
   AdminModerationRepository,
 } from './admin-moderation.repository.js';
 import { AdminModerationService } from './admin-moderation.service.js';
-import { AdminReportsRepository } from './admin-reports.repository.js';
 
 const at = new Date('2026-11-25T00:00:00.000Z');
 const group: AdminGroupDetail = {
@@ -43,146 +41,144 @@ const event: AdminEventDetail = {
 describe('AdminModerationService (#515, D-286)', () => {
   let repo: RepositoryMock<AdminModerationRepository>;
   let users: RepositoryMock<UsersRepository>;
-  let actions: RepositoryMock<AdminActionsRepository>;
   let preferences: RepositoryMock<NotificationPreferencesRepository>;
-  let reports: RepositoryMock<AdminReportsRepository>;
   let service: AdminModerationService;
 
   beforeEach(() => {
     repo = mockRepository(AdminModerationRepository);
     users = mockRepository(UsersRepository);
-    actions = mockRepository(AdminActionsRepository);
-    actions.record.mockResolvedValue(undefined);
     preferences = mockRepository(NotificationPreferencesRepository);
-    reports = mockRepository(AdminReportsRepository);
-    reports.closeOpen.mockResolvedValue(0);
     service = new AdminModerationService(
       repo as never,
       users as never,
-      actions as never,
       preferences as never,
-      reports as never,
     );
   });
 
-  it('팀 숨기기: 사유와 관리자, 시각을 저장하고 group_hide 기록. 없는 팀은 404 (기록 없음)', async () => {
-    repo.setGroupHidden.mockResolvedValueOnce(true);
+  const closing = (
+    targetType: 'group' | 'event',
+    targetId: number,
+    resolution: string,
+    closedAt: unknown = at,
+  ) => ({
+    targetType,
+    targetId,
+    status: 'resolved',
+    adminId: 1,
+    resolution,
+    at: closedAt,
+  });
+
+  it('팀 숨기기: 사유와 관리자, 시각, group_hide 기록, 그 팀 신고 닫기를 한 번에 넘긴다. 없는 팀은 404', async () => {
+    repo.setGroupHiddenTx.mockResolvedValueOnce(true);
     repo.findGroup.mockResolvedValue(group);
     await service.hideGroup(1, 5, '광고', at);
-    expect(repo.setGroupHidden).toHaveBeenCalledWith(5, {
-      reason: '광고',
-      hiddenAt: at,
-      hiddenById: 1,
-    });
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'group_hide',
-      targetType: 'group',
-      targetId: 5,
-      reason: '광고',
-    });
-    actions.record.mockClear();
-    repo.setGroupHidden.mockResolvedValueOnce(false);
+    expect(repo.setGroupHiddenTx).toHaveBeenCalledWith(
+      5,
+      { reason: '광고', hiddenAt: at, hiddenById: 1 },
+      {
+        action: {
+          adminId: 1,
+          action: 'group_hide',
+          targetType: 'group',
+          targetId: 5,
+          reason: '광고',
+        },
+        closeReports: closing('group', 5, '숨김: 광고'),
+      },
+    );
+    repo.setGroupHiddenTx.mockResolvedValueOnce(false);
     await expect(service.hideGroup(1, 6, '광고', at)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-    expect(actions.record).not.toHaveBeenCalled();
   });
 
-  it('해제는 null 로, 기록 group_unhide / event_unhide', async () => {
-    repo.setGroupHidden.mockResolvedValue(true);
+  it('해제는 null 로, 기록 group_unhide / event_unhide. 신고는 건드리지 않는다', async () => {
+    repo.setGroupHiddenTx.mockResolvedValue(true);
     repo.findGroup.mockResolvedValue(group);
     await service.unhideGroup(1, 5);
-    expect(repo.setGroupHidden).toHaveBeenCalledWith(5, null);
-    repo.setEventHidden.mockResolvedValue(true);
+    expect(repo.setGroupHiddenTx).toHaveBeenCalledWith(5, null, {
+      action: {
+        adminId: 1,
+        action: 'group_unhide',
+        targetType: 'group',
+        targetId: 5,
+      },
+      closeReports: null,
+    });
+    repo.setEventHiddenTx.mockResolvedValue(true);
     repo.findEvent.mockResolvedValue(event);
     await service.unhideEvent(1, 9);
-    expect(repo.setEventHidden).toHaveBeenCalledWith(9, null);
-    expect(actions.record.mock.calls.map(([input]) => input.action)).toEqual([
-      'group_unhide',
-      'event_unhide',
-    ]);
+    expect(repo.setEventHiddenTx).toHaveBeenCalledWith(9, null, {
+      action: {
+        adminId: 1,
+        action: 'event_unhide',
+        targetType: 'event',
+        targetId: 9,
+      },
+      closeReports: null,
+    });
   });
 
-  it('삭제: 이름(제목)을 reason 에 남기고, 없으면 404', async () => {
+  it('삭제: 이름(제목)을 reason 에 남기고 신고를 닫는다. 없으면 404', async () => {
     repo.findGroup.mockResolvedValueOnce(group);
     repo.deleteGroupTx.mockResolvedValueOnce(true);
     expect(await service.deleteGroup(1, 5)).toEqual({ ok: true });
-    expect(actions.record).toHaveBeenLastCalledWith({
-      adminId: 1,
-      action: 'group_delete',
-      targetType: 'group',
-      targetId: 5,
-      reason: '팀',
+    expect(repo.deleteGroupTx).toHaveBeenLastCalledWith(5, {
+      action: {
+        adminId: 1,
+        action: 'group_delete',
+        targetType: 'group',
+        targetId: 5,
+        reason: '팀',
+      },
+      closeReports: closing('group', 5, '삭제', expect.any(Date)),
     });
     repo.findEvent.mockResolvedValueOnce(event);
-    repo.deleteEvent.mockResolvedValueOnce(true);
+    repo.deleteEventTx.mockResolvedValueOnce(true);
     await service.deleteEvent(1, 9);
-    expect(actions.record).toHaveBeenLastCalledWith({
-      adminId: 1,
-      action: 'event_delete',
-      targetType: 'event',
-      targetId: 9,
-      reason: '광고',
+    expect(repo.deleteEventTx).toHaveBeenLastCalledWith(9, {
+      action: {
+        adminId: 1,
+        action: 'event_delete',
+        targetType: 'event',
+        targetId: 9,
+        reason: '광고',
+      },
+      closeReports: closing('event', 9, '삭제', expect.any(Date)),
     });
     repo.findGroup.mockResolvedValueOnce(null);
     await expect(service.deleteGroup(1, 7)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     expect(repo.deleteGroupTx).toHaveBeenCalledTimes(1);
+    // 읽은 뒤 다른 관리자가 먼저 지웠으면 404
+    repo.findEvent.mockResolvedValueOnce(event);
+    repo.deleteEventTx.mockResolvedValueOnce(false);
+    await expect(service.deleteEvent(1, 9)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 
-  it('(#536) 숨기기, 삭제는 그 대상의 접수 중 신고를 처리 완료로 닫고, 닫은 게 있으면 report_resolve 기록', async () => {
-    repo.setGroupHidden.mockResolvedValueOnce(true);
-    repo.findGroup.mockResolvedValue(group);
-    reports.closeOpen.mockResolvedValueOnce(2);
-    await service.hideGroup(1, 5, '광고', at);
-    expect(reports.closeOpen).toHaveBeenCalledWith({
-      targetType: 'group',
-      targetId: 5,
-      status: 'resolved',
-      adminId: 1,
-      resolution: '숨김: 광고',
-      at,
-    });
-    expect(actions.record).toHaveBeenLastCalledWith({
-      adminId: 1,
-      action: 'report_resolve',
-      targetType: 'group',
-      targetId: 5,
-      reason: '숨김: 광고',
-    });
-    // 닫을 신고가 없으면 기록하지 않는다
-    actions.record.mockClear();
-    repo.findEvent.mockResolvedValueOnce(event);
-    repo.deleteEvent.mockResolvedValueOnce(true);
-    await service.deleteEvent(1, 9);
-    expect(reports.closeOpen).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        targetType: 'event',
-        targetId: 9,
-        resolution: '삭제',
-      }),
-    );
-    expect(actions.record.mock.calls.map(([input]) => input.action)).toEqual([
-      'event_delete',
-    ]);
-    // 사유가 길면 200자로 자른다
-    repo.setEventHidden.mockResolvedValueOnce(true);
+  it('(#536) 신고에 남기는 메모는 200자로 자른다', async () => {
+    repo.setEventHiddenTx.mockResolvedValueOnce(true);
     repo.findEvent.mockResolvedValue(event);
     await service.hideEvent(1, 9, 'x'.repeat(200), at);
-    expect(reports.closeOpen.mock.lastCall![0].resolution).toHaveLength(200);
+    const trail = repo.setEventHiddenTx.mock.lastCall![2];
+    expect(trail.closeReports?.resolution).toHaveLength(200);
   });
 
   it('일정 숨기기와 사용자 상세', async () => {
-    repo.setEventHidden.mockResolvedValueOnce(true);
+    repo.setEventHiddenTx.mockResolvedValueOnce(true);
     repo.findEvent.mockResolvedValue(event);
     await service.hideEvent(2, 9, '스팸', at);
-    expect(repo.setEventHidden).toHaveBeenCalledWith(9, {
-      reason: '스팸',
-      hiddenAt: at,
-      hiddenById: 2,
-    });
+    expect(repo.setEventHiddenTx).toHaveBeenCalledWith(
+      9,
+      { reason: '스팸', hiddenAt: at, hiddenById: 2 },
+      expect.objectContaining({
+        action: expect.objectContaining({ action: 'event_hide' }),
+      }),
+    );
     users.findForAdmin.mockResolvedValueOnce(null);
     await expect(service.user(3)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     users.findForAdmin.mockResolvedValueOnce({

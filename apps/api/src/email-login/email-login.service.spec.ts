@@ -556,17 +556,16 @@ describe('EmailLoginService (#245)', () => {
         NOW,
       );
       challenges.findSignupTicket.mockResolvedValue(ticket);
-      challenges.consumeSignupTicket.mockResolvedValue(false);
+      users.createFromSignupTicketTx.mockResolvedValue(null);
       await expect(
         service.signup(SIGNUP, '닉네임', 'web'),
       ).rejects.toMatchObject({ code: 'SIGNUP_TOKEN_INVALID' });
-      expect(users.createWithAccountTx).not.toHaveBeenCalled();
+      expect(auth.signToken).not.toHaveBeenCalled();
     });
 
     it('User + EMAIL 계정(rawProfile null) + 개인 팀 → JWT, 행의 next', async () => {
       challenges.findSignupTicket.mockResolvedValue(ticket);
-      challenges.consumeSignupTicket.mockResolvedValue(true);
-      users.createWithAccountTx.mockResolvedValue({
+      users.createFromSignupTicketTx.mockResolvedValue({
         id: 5,
         nickname: '닉네임',
         profileImageUrl: null,
@@ -576,7 +575,8 @@ describe('EmailLoginService (#245)', () => {
         token: 'jwt-5',
         next: '/join/ABC123?auto=1',
       });
-      expect(users.createWithAccountTx).toHaveBeenCalledWith(
+      expect(users.createFromSignupTicketTx).toHaveBeenCalledWith(
+        { hash: sha256hex(SIGNUP), now: NOW },
         {
           provider: 'EMAIL',
           providerUserId: 'kim@example.com',
@@ -598,18 +598,27 @@ describe('EmailLoginService (#245)', () => {
     it('같은 이메일이 먼저 가입했으면(P2002) 그 계정으로 로그인. 계정이 없거나 다른 오류면 그대로 던진다', async () => {
       challenges.findSignupTicket.mockResolvedValue(ticket);
       challenges.consumeSignupTicket.mockResolvedValue(true);
-      users.createWithAccountTx.mockRejectedValue({ code: 'P2002' });
+      users.createFromSignupTicketTx.mockRejectedValue({ code: 'P2002' });
       users.findUserIdByAccount.mockResolvedValue(8);
       expect(await service.signup(SIGNUP, '닉네임', 'web')).toEqual({
         token: 'jwt-8',
         next: '/join/ABC123?auto=1',
       });
+      // 되돌아가며 살아난 티켓을 쓴다. 그 사이 누가 먼저 썼으면 로그인시키지 않는다
+      expect(challenges.consumeSignupTicket).toHaveBeenCalledWith(
+        sha256hex(SIGNUP),
+        NOW,
+      );
+      challenges.consumeSignupTicket.mockResolvedValue(false);
+      await expect(
+        service.signup(SIGNUP, '닉네임', 'web'),
+      ).rejects.toMatchObject({ code: 'SIGNUP_TOKEN_INVALID' });
 
       users.findUserIdByAccount.mockResolvedValue(null);
       await expect(service.signup(SIGNUP, '닉네임', 'web')).rejects.toEqual({
         code: 'P2002',
       });
-      users.createWithAccountTx.mockRejectedValue(new Error('db down'));
+      users.createFromSignupTicketTx.mockRejectedValue(new Error('db down'));
       await expect(service.signup(SIGNUP, '닉네임', 'web')).rejects.toThrow(
         'db down',
       );

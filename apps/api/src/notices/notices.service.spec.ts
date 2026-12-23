@@ -1,5 +1,4 @@
 import { AdminAccess } from '../admin/admin-access.js';
-import { AdminActionsRepository } from '../admin/admin-actions.repository.js';
 import { mockRepository, RepositoryMock } from '../testing/repository-mock.js';
 import { UsersRepository } from '../users/users.repository.js';
 import {
@@ -34,7 +33,6 @@ function notice(id: number, overrides: Partial<NoticeRow> = {}): NoticeRow {
 describe('NoticesService (#515)', () => {
   let notices: RepositoryMock<NoticesRepository>;
   let users: RepositoryMock<UsersRepository>;
-  let actions: RepositoryMock<AdminActionsRepository>;
   let service: NoticesService;
   let scheduler: { kick: ReturnType<typeof vi.fn> };
   const now = new Date('2026-11-25T00:00:00.000Z');
@@ -43,14 +41,11 @@ describe('NoticesService (#515)', () => {
   beforeEach(() => {
     notices = mockRepository(NoticesRepository);
     users = mockRepository(UsersRepository);
-    actions = mockRepository(AdminActionsRepository);
-    actions.record.mockResolvedValue(undefined);
     scheduler = { kick: vi.fn() };
     service = new NoticesService(
       notices as never,
       users as never,
       new AdminAccess(users as never),
-      actions as never,
       scheduler as never,
     );
   });
@@ -133,7 +128,7 @@ describe('NoticesService (#515)', () => {
   });
 
   it('create: published 면 지금 게시, 아니면 초안. pinned 기본 false. 조치 기록', async () => {
-    notices.create.mockImplementation(async (data) =>
+    notices.createTx.mockImplementation(async (data) =>
       notice(10, { ...data, publishedAt: data.publishedAt ?? null }),
     );
     await service.create(
@@ -141,7 +136,7 @@ describe('NoticesService (#515)', () => {
       { title: 't', body: 'b', kind: 'update', published: true },
       now,
     );
-    expect(notices.create).toHaveBeenLastCalledWith(
+    expect(notices.createTx).toHaveBeenLastCalledWith(
       {
         title: 't',
         body: 'b',
@@ -158,7 +153,7 @@ describe('NoticesService (#515)', () => {
       { title: 't', body: 'b', kind: 'notice', pinned: true },
       now,
     );
-    expect(notices.create).toHaveBeenLastCalledWith(
+    expect(notices.createTx).toHaveBeenLastCalledWith(
       {
         title: 't',
         body: 'b',
@@ -170,20 +165,15 @@ describe('NoticesService (#515)', () => {
       },
       null,
     );
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'notice_create',
-      targetType: 'notice',
-      targetId: 10,
-    });
   });
 
   it('update: 초안 게시는 지금, 이미 게시면 처음 시각 유지, false 는 게시 취소. 생략은 그대로', async () => {
     const first = new Date('2026-11-01T00:00:00.000Z');
-    notices.update.mockImplementation(async (id) => notice(id));
+    notices.updateTx.mockImplementation(async (_adminId, id) => notice(id));
     notices.findById.mockResolvedValueOnce(notice(1, { publishedAt: null }));
     await service.update(1, 1, { published: true }, now);
-    expect(notices.update).toHaveBeenLastCalledWith(
+    expect(notices.updateTx).toHaveBeenLastCalledWith(
+      1,
       1,
       { publishedAt: now },
       null,
@@ -191,7 +181,8 @@ describe('NoticesService (#515)', () => {
 
     notices.findById.mockResolvedValueOnce(notice(1, { publishedAt: first }));
     await service.update(1, 1, { published: true, title: '새 제목' }, now);
-    expect(notices.update).toHaveBeenLastCalledWith(
+    expect(notices.updateTx).toHaveBeenLastCalledWith(
+      1,
       1,
       { title: '새 제목', publishedAt: first },
       null,
@@ -199,17 +190,12 @@ describe('NoticesService (#515)', () => {
 
     notices.findById.mockResolvedValueOnce(notice(1, { publishedAt: first }));
     await service.update(1, 1, { published: false, pinned: true }, now);
-    expect(notices.update).toHaveBeenLastCalledWith(
+    expect(notices.updateTx).toHaveBeenLastCalledWith(
+      1,
       1,
       { pinned: true, publishedAt: null },
       null,
     );
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'notice_update',
-      targetType: 'notice',
-      targetId: 1,
-    });
 
     notices.findById.mockResolvedValueOnce(null);
     await expect(
@@ -217,26 +203,19 @@ describe('NoticesService (#515)', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
-  it('remove: 지우고 기록, 없으면 404 (기록 없음)', async () => {
-    notices.remove.mockResolvedValueOnce(true);
+  it('remove: 없으면 404', async () => {
+    notices.removeTx.mockResolvedValueOnce(true);
     expect(await service.remove(1, 4)).toEqual({ ok: true });
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'notice_delete',
-      targetType: 'notice',
-      targetId: 4,
-    });
-    actions.record.mockClear();
-    notices.remove.mockResolvedValueOnce(false);
+    expect(notices.removeTx).toHaveBeenCalledWith(1, 4);
+    notices.removeTx.mockResolvedValueOnce(false);
     await expect(service.remove(1, 5)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
-    expect(actions.record).not.toHaveBeenCalled();
   });
 
   describe('(#528) 푸시 (D-287)', () => {
-    it('create: 게시와 push 면 같은 시각으로 예약하고 notice_create, notice_push 기록, 틱을 깨운다', async () => {
-      notices.create.mockImplementation(async (data, pushAt) =>
+    it('create: 게시와 push 면 같은 시각으로 예약하고 틱을 깨운다', async () => {
+      notices.createTx.mockImplementation(async (data, pushAt) =>
         notice(11, {
           ...data,
           publishedAt: data.publishedAt ?? null,
@@ -248,21 +227,11 @@ describe('NoticesService (#515)', () => {
         { title: 't', body: 'b', kind: 'notice', published: true, push: true },
         now,
       );
-      expect(notices.create).toHaveBeenLastCalledWith(
+      expect(notices.createTx).toHaveBeenLastCalledWith(
         expect.objectContaining({ publishedAt: now }),
         now,
       );
       expect(row.pushedAt).toEqual(now);
-      expect(actions.record.mock.calls.map(([input]) => input.action)).toEqual([
-        'notice_create',
-        'notice_push',
-      ]);
-      expect(actions.record).toHaveBeenLastCalledWith({
-        adminId: 1,
-        action: 'notice_push',
-        targetType: 'notice',
-        targetId: 11,
-      });
       expect(scheduler.kick).toHaveBeenCalledTimes(1);
     });
 
@@ -277,10 +246,9 @@ describe('NoticesService (#515)', () => {
         code: 'VALIDATION_FAILED',
         details: [{ field: 'push', message: expect.any(String) }],
       });
-      expect(notices.create).not.toHaveBeenCalled();
-      expect(actions.record).not.toHaveBeenCalled();
+      expect(notices.createTx).not.toHaveBeenCalled();
 
-      notices.create.mockImplementation(async (data) =>
+      notices.createTx.mockImplementation(async (data) =>
         notice(12, { ...data, publishedAt: data.publishedAt ?? null }),
       );
       await service.create(
@@ -288,17 +256,21 @@ describe('NoticesService (#515)', () => {
         { title: 't', body: 'b', kind: 'notice', published: true, push: false },
         now,
       );
-      expect(notices.create).toHaveBeenLastCalledWith(expect.anything(), null);
+      expect(notices.createTx).toHaveBeenLastCalledWith(
+        expect.anything(),
+        null,
+      );
       expect(scheduler.kick).not.toHaveBeenCalled();
     });
 
     it('update: 초안을 게시하면서 push, 이미 게시된 공지에 push 는 예약. 고친 결과가 초안이면 400', async () => {
-      notices.update.mockImplementation(async (id) =>
+      notices.updateTx.mockImplementation(async (_adminId, id) =>
         notice(id, { pushedAt: now }),
       );
       notices.findById.mockResolvedValueOnce(notice(1, { publishedAt: null }));
       await service.update(1, 1, { published: true, push: true }, now);
-      expect(notices.update).toHaveBeenLastCalledWith(
+      expect(notices.updateTx).toHaveBeenLastCalledWith(
+        1,
         1,
         { publishedAt: now },
         now,
@@ -306,14 +278,15 @@ describe('NoticesService (#515)', () => {
 
       notices.findById.mockResolvedValueOnce(notice(2));
       await service.update(1, 2, { title: '고침', push: true }, now);
-      expect(notices.update).toHaveBeenLastCalledWith(
+      expect(notices.updateTx).toHaveBeenLastCalledWith(
+        1,
         2,
         { title: '고침' },
         now,
       );
       expect(scheduler.kick).toHaveBeenCalledTimes(2);
 
-      notices.update.mockClear();
+      notices.updateTx.mockClear();
       notices.findById.mockResolvedValueOnce(notice(3, { publishedAt: null }));
       await expect(
         service.update(1, 3, { push: true }, now),
@@ -322,7 +295,7 @@ describe('NoticesService (#515)', () => {
       await expect(
         service.update(1, 4, { published: false, push: true }, now),
       ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-      expect(notices.update).not.toHaveBeenCalled();
+      expect(notices.updateTx).not.toHaveBeenCalled();
     });
 
     it('update: 이미 보낸 공지에 push 는 409 이고 아무것도 바꾸지 않는다. push 없이 고치기는 된다', async () => {
@@ -330,25 +303,28 @@ describe('NoticesService (#515)', () => {
       await expect(
         service.update(1, 5, { title: 'x', push: true }, now),
       ).rejects.toMatchObject({ code: 'NOTICE_ALREADY_PUSHED' });
-      expect(notices.update).not.toHaveBeenCalled();
-      expect(actions.record).not.toHaveBeenCalled();
+      expect(notices.updateTx).not.toHaveBeenCalled();
 
-      notices.update.mockImplementation(async (id) =>
+      notices.updateTx.mockImplementation(async (_adminId, id) =>
         notice(id, { pushedAt: now }),
       );
       notices.findById.mockResolvedValueOnce(notice(5, { pushedAt: now }));
       await service.update(1, 5, { title: 'x' }, now);
-      expect(notices.update).toHaveBeenLastCalledWith(5, { title: 'x' }, null);
+      expect(notices.updateTx).toHaveBeenLastCalledWith(
+        1,
+        5,
+        { title: 'x' },
+        null,
+      );
       expect(scheduler.kick).not.toHaveBeenCalled();
     });
 
     it('update: 동시에 두 번 눌러 저장소가 NoticeAlreadyPushedError 를 던지면 409', async () => {
       notices.findById.mockResolvedValueOnce(notice(6));
-      notices.update.mockRejectedValueOnce(new NoticeAlreadyPushedError());
+      notices.updateTx.mockRejectedValueOnce(new NoticeAlreadyPushedError());
       await expect(
         service.update(1, 6, { push: true }, now),
       ).rejects.toMatchObject({ code: 'NOTICE_ALREADY_PUSHED' });
-      expect(actions.record).not.toHaveBeenCalled();
     });
   });
 
@@ -422,7 +398,7 @@ describe('NoticesService (#515)', () => {
     });
 
     it('create, update: popup 을 그대로 저장하고 생략하면 create 는 false, update 는 그대로', async () => {
-      notices.create.mockImplementation(async (data) =>
+      notices.createTx.mockImplementation(async (data) =>
         notice(13, { ...data, publishedAt: data.publishedAt ?? null }),
       );
       await service.create(
@@ -430,21 +406,23 @@ describe('NoticesService (#515)', () => {
         { title: 't', body: 'b', kind: 'notice', published: true, popup: true },
         now,
       );
-      expect(notices.create).toHaveBeenLastCalledWith(
+      expect(notices.createTx).toHaveBeenLastCalledWith(
         expect.objectContaining({ popup: true }),
         null,
       );
 
       notices.findById.mockResolvedValue(notice(14));
-      notices.update.mockResolvedValue(notice(14, { popup: true }));
+      notices.updateTx.mockResolvedValue(notice(14, { popup: true }));
       await service.update(1, 14, { popup: true }, now);
-      expect(notices.update).toHaveBeenLastCalledWith(
+      expect(notices.updateTx).toHaveBeenLastCalledWith(
+        1,
         14,
         { popup: true },
         null,
       );
       await service.update(1, 14, { title: '제목' }, now);
-      expect(notices.update).toHaveBeenLastCalledWith(
+      expect(notices.updateTx).toHaveBeenLastCalledWith(
+        1,
         14,
         { title: '제목' },
         null,

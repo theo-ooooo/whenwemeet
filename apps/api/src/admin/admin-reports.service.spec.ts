@@ -1,6 +1,5 @@
 import { mockRepository, RepositoryMock } from '../testing/repository-mock.js';
 import { UsersRepository } from '../users/users.repository.js';
-import { AdminActionsRepository } from './admin-actions.repository.js';
 import {
   type AdminGroupDetail,
   AdminModerationRepository,
@@ -42,20 +41,16 @@ describe('AdminReportsService (#536, D-289)', () => {
   let repo: RepositoryMock<AdminReportsRepository>;
   let moderation: RepositoryMock<AdminModerationRepository>;
   let users: RepositoryMock<UsersRepository>;
-  let actions: RepositoryMock<AdminActionsRepository>;
   let service: AdminReportsService;
 
   beforeEach(() => {
     repo = mockRepository(AdminReportsRepository);
     moderation = mockRepository(AdminModerationRepository);
     users = mockRepository(UsersRepository);
-    actions = mockRepository(AdminActionsRepository);
-    actions.record.mockResolvedValue(undefined);
     service = new AdminReportsService(
       repo as never,
       moderation as never,
       users as never,
-      actions as never,
     );
   });
 
@@ -106,13 +101,13 @@ describe('AdminReportsService (#536, D-289)', () => {
     });
   });
 
-  it('처리 완료: 그 대상의 접수 중 신고를 모두 닫고 report_resolve 기록. 이미 다 닫혔으면 기록 없음', async () => {
+  it('처리 완료: 그 대상의 접수 중 신고를 닫는다', async () => {
     repo.findTargetOf.mockResolvedValue({ targetType: 'group', targetId: 5 });
     repo.listOfTarget.mockResolvedValue([row({ status: 'resolved' })]);
     moderation.findGroup.mockResolvedValue(group);
-    repo.closeOpen.mockResolvedValueOnce(3);
+    repo.closeOpenTx.mockResolvedValueOnce(3);
     const out = await service.resolve(1, 3, '경고함', at);
-    expect(repo.closeOpen).toHaveBeenCalledWith({
+    expect(repo.closeOpenTx).toHaveBeenCalledWith({
       targetType: 'group',
       targetId: 5,
       status: 'resolved',
@@ -120,39 +115,21 @@ describe('AdminReportsService (#536, D-289)', () => {
       resolution: '경고함',
       at,
     });
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'report_resolve',
-      targetType: 'group',
-      targetId: 5,
-      reason: '경고함',
-    });
     expect(out.openCount).toBe(0);
-    actions.record.mockClear();
-    repo.closeOpen.mockResolvedValueOnce(0);
-    await service.resolve(1, 3, '경고함', at);
-    expect(actions.record).not.toHaveBeenCalled();
   });
 
-  it('기각: 메모 없이도, 기록 report_dismiss. 없는 신고는 404', async () => {
+  it('기각: 메모 없이도. 없는 신고는 404', async () => {
     repo.findTargetOf.mockResolvedValueOnce({
       targetType: 'event',
       targetId: 9,
     });
-    repo.closeOpen.mockResolvedValueOnce(1);
+    repo.closeOpenTx.mockResolvedValueOnce(1);
     repo.listOfTarget.mockResolvedValue([row({ status: 'dismissed' })]);
     moderation.findEvent.mockResolvedValue(null);
     await service.dismiss(1, 3, null, at);
-    expect(repo.closeOpen).toHaveBeenCalledWith(
+    expect(repo.closeOpenTx).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'dismissed', resolution: null }),
     );
-    expect(actions.record).toHaveBeenCalledWith({
-      adminId: 1,
-      action: 'report_dismiss',
-      targetType: 'event',
-      targetId: 9,
-      reason: null,
-    });
     repo.findTargetOf.mockResolvedValueOnce(null);
     await expect(service.dismiss(1, 99, null, at)).rejects.toMatchObject({
       code: 'NOT_FOUND',
