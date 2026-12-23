@@ -27,6 +27,7 @@ import { consumeSignupTicketTx } from '../email-login/email-login.repository.js'
 import type { CalendarType, UserRole } from '../generated/prisma/enums.js';
 import { MembershipsRepository } from '../memberships/memberships.repository.js';
 import { type Db, PrismaService } from '../prisma/prisma.service.js';
+import type { InviteNudgeFacts } from '../me/invite-nudge.js';
 import type { EventReminder } from '../push/remind-at.js';
 
 /** 사진은 File 의 provider/key 로 읽는다 (결정기록 D-38, D-56). 밖으로는 `toUserSummary` 로 `profileImageUrl` 로 바꿔 내보낸다 */
@@ -458,6 +459,48 @@ export class UsersRepository {
       timed: row.defaultTimedReminder,
       allDay: row.defaultAllDayReminder,
     };
+  }
+
+  /** (#586) 초대 권유 판단에 쓰는 값. 떠난 팀에 남은 내 일정, 기념일은 세지 않는다 (D-306) */
+  async findInviteNudgeFacts(id: number): Promise<InviteNudgeFacts | null> {
+    const mine = { group: { memberships: { some: { userId: id } } } };
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        inviteNudgeClosedAt: true,
+        _count: {
+          select: {
+            createdEvents: { where: mine },
+            anniversaries: { where: mine },
+            memberships: {
+              where: {
+                group: {
+                  type: 'TEAM',
+                  memberships: { some: { userId: { not: id } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    return (
+      row && {
+        hasCompany: row._count.memberships > 0,
+        eventCount: row._count.createdEvents,
+        anniversaryCount: row._count.anniversaries,
+        closedAt: row.inviteNudgeClosedAt,
+      }
+    );
+  }
+
+  /** (#586) 초대 권유를 닫은 시각 저장 */
+  async closeInviteNudge(id: number, at: Date): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { inviteNudgeClosedAt: at },
+      select: { id: true },
+    });
   }
 
   /** (#515) 역할. 사용자가 없으면 null (D-285). 관리자 판정은 매 요청 이 값으로 한다 */

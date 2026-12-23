@@ -79,6 +79,13 @@ export class MeController {
     return this.me.updateDefaultReminders(user.id, dto);
   }
 
+  /** (#586) 달력 위 초대 권유 닫기. 30일 동안 감춘다 (D-306) */
+  @Post('invite-nudge/close')
+  @HttpCode(200)
+  closeInviteNudge(@CurrentUser() user: AuthUser): Promise<{ ok: true }> {
+    return this.me.closeInviteNudge(user.id);
+  }
+
   /** (#450) AI 비서 처음 안내 동의. 멱등이라 200 (api.md 2.15, D-270) */
   @Post('assistant-consent')
   @HttpCode(200)
