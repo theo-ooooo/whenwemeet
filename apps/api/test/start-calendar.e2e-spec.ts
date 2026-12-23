@@ -79,6 +79,7 @@ describe('처음 여는 달력 (e2e)', () => {
       'defaultReminders',
       'hasUnreadNotice',
       'id',
+      'inviteNudge',
       'isAdmin',
       'nickname',
       'profileImageUrl',

@@ -6,8 +6,8 @@ import { maskEmail, normalizeEmail } from "@/lib/email-login";
 import { errorBody } from "@/lib/envelope";
 import { parseId } from "@/lib/id";
 import { isReminderAllowed, NO_REMINDER_DEFAULTS, reminderError, reminderOf } from "@/lib/reminder";
-import type { AnniversaryReminder, NotificationSettings } from "@/lib/types";
-import { ME_ID } from "../fixtures";
+import type { AnniversaryReminder, InviteNudge, NotificationSettings } from "@/lib/types";
+import { ME_ID, type Store, type UserRow } from "../fixtures";
 import { consumeMockLinkCode } from "../email-login";
 import { mockAssistantConsent, mockAssistantMeta } from "../assistant";
 import { err, nextId, nowIso, ok, resetStore, START_LAST, type AuthedReq, type MockResult } from "./shared";
@@ -41,6 +41,16 @@ export const DEFAULT_NOTIFY: NotificationSettings = {
 };
 const NOTIFY_KEYS = Object.keys(DEFAULT_NOTIFY) as (keyof NotificationSettings)[];
 
+/** (#586) GET /me 의 inviteNudge. API 와 같은 규칙 (D-306) */
+function inviteNudgeOf(s: Store, u: UserRow): InviteNudge {
+  const mine = s.memberships.filter((m) => m.userId === u.id).map((m) => m.groupId);
+  const teams = s.groups.filter((g) => g.type === "TEAM" && mine.includes(g.id));
+  if (teams.some((g) => s.memberships.some((m) => m.groupId === g.id && m.userId !== u.id))) return "NONE";
+  if (u.inviteNudgeClosedAt && Date.now() - Date.parse(u.inviteNudgeClosedAt) < 30 * 86_400_000) return "CLOSED";
+  const made = (x: { creatorId: number | null; groupId: number }) => x.creatorId === u.id && mine.includes(x.groupId);
+  return s.events.filter(made).length >= 3 || s.anniversaries.some(made) ? "SHOW" : "NONE";
+}
+
 /** /me 로 시작하는 요청. 맞는 라우트가 없으면 null (다음 라우트로) */
 export function meRoutes(req: AuthedReq): MockResult | null {
   const { s, method, seg, body, userId } = req;
@@ -64,6 +74,8 @@ export function meRoutes(req: AuthedReq): MockResult | null {
         showLunar: u.showLunar ?? false,
         // (#620) 새 일정 기본 알림
         defaultReminders: u.defaultReminders ?? NO_REMINDER_DEFAULTS,
+        // (#586) 초대 권유
+        inviteNudge: inviteNudgeOf(s, u),
       });
     }
     if (method === "PATCH") {
@@ -79,6 +91,12 @@ export function meRoutes(req: AuthedReq): MockResult | null {
       resetStore();
       return ok({ ok: true });
     }
+  }
+
+  // (#586) /me/invite-nudge/close. 30일 동안 감춘다
+  if (seg[0] === "me" && seg[1] === "invite-nudge" && seg[2] === "close" && seg.length === 3 && method === "POST") {
+    s.users.find((x) => x.id === userId)!.inviteNudgeClosedAt = nowIso();
+    return ok({ ok: true });
   }
 
   // (#450) AI 비서 처음 안내 동의 (api.md 2.15, 멱등)

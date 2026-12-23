@@ -41,6 +41,8 @@ export type UserRow = {
   showLunar?: boolean;
   /** (#620) 새 일정 기본 알림. 없으면 둘 다 없음 */
   defaultReminders?: ReminderDefaults;
+  /** (#586) 초대 권유를 닫은 시각 */
+  inviteNudgeClosedAt?: string;
   /** (#515) 역할. 없으면 user. 목 기본 사용자(나)는 관리자 화면을 볼 수 있게 admin */
   role?: "user" | "admin";
   /** (#515) 공지 목록을 본 시각. 없으면 아직 */

@@ -20,6 +20,7 @@ import {
   fromReminderFlags,
   toReminderFlags,
 } from '../anniversaries/anniversary-reminders.js';
+import { type InviteNudge, inviteNudgeOf } from './invite-nudge.js';
 import type { UpdateBirthdayDto } from './dto/update-birthday.dto.js';
 import type { UpdateStartCalendarDto } from './dto/update-start-calendar.dto.js';
 
@@ -55,6 +56,8 @@ export type MeProfile = AuthUser & {
   showLunar: boolean;
   /** (#620) 새 일정 기본 알림 (D-304) */
   defaultReminders: DefaultReminders;
+  /** (#586) 달력 위 초대 권유 (D-306) */
+  inviteNudge: InviteNudge;
 };
 
 const NO_BIRTHDAY: BirthdaySettings = {
@@ -107,6 +110,7 @@ export class MeService {
       hasUnreadNotice,
       showLunar,
       defaultReminders,
+      nudgeFacts,
     ] = await Promise.all([
       this.users.findStartCalendar(user.id),
       this.users.findBirthday(user.id),
@@ -115,6 +119,7 @@ export class MeService {
       this.notices.hasUnread(user.id),
       this.users.findShowLunar(user.id),
       this.users.findDefaultReminders(user.id),
+      this.users.findInviteNudgeFacts(user.id),
     ]);
     const myRole: UserRole = role ?? 'user';
     return {
@@ -127,6 +132,7 @@ export class MeService {
       hasUnreadNotice,
       showLunar,
       defaultReminders,
+      inviteNudge: nudgeFacts ? inviteNudgeOf(nudgeFacts, new Date()) : 'NONE',
     };
   }
 
@@ -144,6 +150,12 @@ export class MeService {
     patch: Partial<DefaultReminders>,
   ): Promise<DefaultReminders> {
     return this.users.updateDefaultReminders(userId, patch);
+  }
+
+  /** (#586) POST /me/invite-nudge/close. 다시 부르면 그때부터 30일 (D-306) */
+  async closeInviteNudge(userId: number): Promise<{ ok: true }> {
+    await this.users.closeInviteNudge(userId, new Date());
+    return { ok: true };
   }
 
   /** (#450) POST /me/assistant-consent. 멱등 (이미 했으면 처음 값 그대로, D-270) */
