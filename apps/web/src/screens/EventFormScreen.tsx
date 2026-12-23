@@ -10,7 +10,7 @@ import { ReminderSheet } from "@/components/ReminderPicker";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useToast } from "@/components/Toast";
 import { Button, ConfirmDialog, MemberDot, Sheet, Skeleton } from "@/components/ui";
-import { useEventDraft } from "@/hooks";
+import { useEventDraft, useMe } from "@/hooks";
 import { canGoBack } from "@/lib/back-nav";
 import { useLeaveGuard } from "@/lib/useLeaveGuard";
 import { maybeOpenPushPrompt } from "@/lib/push";
@@ -61,6 +61,7 @@ export function EventFormScreen({ eventId, initialEvent = null, copyFrom, occurr
   // (#359) 폼 값과 시작/종료 연동, 처음 값 비교는 useEventDraft. 수정, 복제는 불러온 일정을 채운 뒤부터 처음 값이 생긴다
   const form = useEventDraft("range", () => newDraft({ start: initialStart, end: initialEnd, query: sourceId ? null : query }), {
     waitForLoad: Boolean(sourceId),
+    reminderDefaults: useMe({ enabled: !sourceId }).data?.defaultReminders,
   });
   const { draft, touched, dispatch, loaded } = form;
   const { allDay, startDate, memo, repeat, reminder, color } = draft;

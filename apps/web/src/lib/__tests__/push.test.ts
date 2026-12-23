@@ -8,6 +8,8 @@ import {
   encodePromptRecord,
   parsePromptRecord,
   PROMPT_LATER_MS,
+  PUSH_OFF_CLOSED_MS,
+  pushOffAction,
   PUSH_PROMPT_KEY,
   PUSH_PUT_INTERVAL_MS,
   canAskPermission,
@@ -203,5 +205,31 @@ describe("권한 안내 시트 열림 상태와 계기", () => {
     await maybeOpenPushPrompt();
     expect(post).not.toHaveBeenCalled();
     expect(isPromptOpen()).toBe(false);
+  });
+});
+
+describe("알림이 꺼진 기기 안내 띠 (#621, D-305)", () => {
+  const blocked = status({ permission: "denied", canAskAgain: false, token: null });
+  const askable = status({ permission: "denied", canAskAgain: true, token: null });
+
+  it("다시 물을 수 없게 꺼진 기기는 기기 설정으로 보낸다", () => {
+    expect(pushOffAction(blocked, null, null, NOW)).toBe("settings");
+  });
+
+  it("알림 받기를 눌렀지만 허용하지 않은 기기는 다시 묻는다", () => {
+    expect(pushOffAction(askable, "accepted", null, NOW)).toBe("ask");
+  });
+
+  it("받는 기기, 안내 시트가 맡는 기기, 상태를 모르면 보이지 않는다", () => {
+    expect(pushOffAction(status(), "accepted", null, NOW)).toBeNull();
+    expect(pushOffAction(status({ token: null }), null, null, NOW)).toBeNull();
+    expect(pushOffAction(askable, null, null, NOW)).toBeNull();
+    expect(pushOffAction(askable, "later", null, NOW)).toBeNull();
+    expect(pushOffAction(null, null, null, NOW)).toBeNull();
+  });
+
+  it("닫으면 30일 동안 감추고 그 뒤 다시 보인다", () => {
+    expect(pushOffAction(blocked, null, NOW - PUSH_OFF_CLOSED_MS + 1, NOW)).toBeNull();
+    expect(pushOffAction(blocked, null, NOW - PUSH_OFF_CLOSED_MS, NOW)).toBe("settings");
   });
 });

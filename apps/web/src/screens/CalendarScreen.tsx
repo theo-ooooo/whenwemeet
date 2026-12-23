@@ -24,6 +24,7 @@ import { ScopeSheet } from "@/components/RecurrenceSheets";
 import { DayView } from "@/components/DayView";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { NoticeBannerRow } from "@/components/NoticeBannerRow";
+import { PushOffRow } from "@/components/PushOffRow";
 import { StartGuide } from "@/components/StartGuide";
 import { TogetherHint, togetherHintOf } from "@/components/TogetherHint";
 import { useToast } from "@/components/Toast";
@@ -338,6 +339,8 @@ export function CalendarScreen({ initialEvent = null }: Props) {
         {/* (#538) 새 공지 띠(있을 때만)가 맨 위. 줄이 하나도 없으면 카드는 empty:hidden 으로 숨는다 */}
         <div className="mb-[22px] rounded-xl bg-paper px-3.5 empty:hidden fold:mb-3 [&>div:last-child]:hidden">
           <NoticeBannerRow />
+          {/* (#621) 앱 알림이 꺼진 기기에만 */}
+          <PushOffRow />
           {group?.type === "TEAM" && <StartGuide groupId={group.id} />}
           {together && <TogetherHint hint={together} />}
         </div>

@@ -17,10 +17,12 @@ import {
 } from '../avatars/avatars.service.js';
 import { RateLimit } from '../rate-limit/rate-limit.decorator.js';
 import { AvatarFileInterceptor } from './avatar-file.interceptor.js';
+import { UpdateDefaultRemindersDto } from './dto/update-default-reminders.dto.js';
 import { UpdateBirthdayDto } from './dto/update-birthday.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { UpdateLunarDisplayDto } from './dto/update-lunar-display.dto.js';
 import { UpdateStartCalendarDto } from './dto/update-start-calendar.dto.js';
+import type { DefaultReminders } from '../users/users.repository.js';
 import {
   type BirthdaySettings,
   MeProfile,
@@ -66,6 +68,15 @@ export class MeController {
     @Body() dto: UpdateLunarDisplayDto,
   ): Promise<{ showLunar: boolean }> {
     return this.me.updateLunarDisplay(user.id, dto.showLunar);
+  }
+
+  /** (#620) 새 일정 기본 알림 (D-304). 보낸 칸만 바꾼다 */
+  @Patch('default-reminders')
+  updateDefaultReminders(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: UpdateDefaultRemindersDto,
+  ): Promise<DefaultReminders> {
+    return this.me.updateDefaultReminders(user.id, dto);
   }
 
   /** (#450) AI 비서 처음 안내 동의. 멱등이라 200 (api.md 2.15, D-270) */

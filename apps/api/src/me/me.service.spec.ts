@@ -43,6 +43,10 @@ describe('MeService', () => {
     assistant.consent.mockReset();
     notices.hasUnread.mockReset().mockResolvedValue(false);
     users.findRole.mockResolvedValue('user');
+    users.findDefaultReminders.mockResolvedValue({
+      timed: 'NONE',
+      allDay: 'NONE',
+    });
     service = new MeService(
       users as never,
       membershipsRepo as never,
@@ -412,6 +416,7 @@ describe('MeService', () => {
         isAdmin: false,
         hasUnreadNotice: false,
         showLunar: false,
+        defaultReminders: { timed: 'NONE', allDay: 'NONE' },
       });
       users.findStartCalendar.mockResolvedValueOnce({
         mode: 'GROUP',

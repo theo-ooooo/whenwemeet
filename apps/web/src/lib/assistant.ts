@@ -143,7 +143,7 @@ export function buildHistory(messages: readonly ChatMessage[]): AssistantTurn[] 
 
 /* ---------- 카드 → 저장 본문 ---------- */
 
-/** [추가] 본문 (POST /groups/:id/events). 알림 생략 = NONE, 장소는 직접 적은 글자 */
+/** [추가] 본문 (POST /groups/:id/events). 알림 생략 = 내 기본 알림(#620), 장소는 직접 적은 글자 */
 export function eventInputOf(d: EventDraftCard): EventInput {
   const input: EventInput = { title: d.title, startsAt: d.startsAt, endsAt: d.endsAt, allDay: d.allDay, participants: [...d.participants] };
   if (d.place?.text.trim()) input.place = { text: d.place.text.trim() };

@@ -37,6 +37,17 @@ describe("useEventDraft (#359)", () => {
     expect(result.current.dirty).toBe(true);
   });
 
+  it("(#620) 늦게 받은 기본 알림이 들어가도 고친 것으로 보지 않는다", () => {
+    const mine = { timed: "HOUR_1", allDay: "NONE" } as const;
+    const { result, rerender } = renderHook(({ d }: { d?: typeof mine }) => useEventDraft("day", () => quickDraft(D), { reminderDefaults: d }), {
+      initialProps: {},
+    });
+    expect(result.current.draft.reminder).toBe("NONE");
+    rerender({ d: mine });
+    expect(result.current.draft.reminder).toBe("HOUR_1");
+    expect(result.current.dirty).toBe(false);
+  });
+
   it("touch 는 한 번 켜지면 그대로", () => {
     const { result } = renderHook(() => useEventDraft("day", () => quickDraft(D)));
     expect(result.current.touched).toBe(false);

@@ -1,6 +1,7 @@
 // 일정 라우트: 검색, 공개 코드 조회, 목록과 만들기, 단건 조회와 수정과 삭제, 반복 회차, 참석 여부와 반응, 삭제 되돌리기 (#491)
 import { addDays, dateKeyOf } from "@/lib/date";
 import { parseId } from "@/lib/id";
+import { defaultReminder, NO_REMINDER_DEFAULTS } from "@/lib/reminder";
 import { mockEventCode, mockGroupCode, type EventLogRow, type EventRow, type Store } from "../fixtures";
 import { expand, originalOccurrence, type MockPlace } from "../recurrence";
 import { CLEARED, contains, placeOut, samePlace } from "../places";
@@ -189,7 +190,9 @@ export function groupEventRoutes(req: GroupReq): MockResult | null {
       const repeat = repeatOf(input.repeat);
       if (repeat === "bad") return err(400, "VALIDATION_FAILED", "반복 주기를 확인해 주세요");
       const until = input.repeatUntil ? String(input.repeatUntil) : null;
-      const reminder = reminderIn((body ?? {}).reminder) ?? "NONE";
+      // (#620) 고르지 않았으면 내 기본 알림 (D-304)
+      const myDefaults = s.users.find((x) => x.id === userId)?.defaultReminders ?? NO_REMINDER_DEFAULTS;
+      const reminder = reminderIn((body ?? {}).reminder) ?? defaultReminder(myDefaults, Boolean(body?.allDay));
       if (isResult(reminder)) return reminder;
       // (#248) 생략 = [요청자]
       const pIn = participantsIn(s, groupId, (body ?? {}).participants) ?? { all: false, ids: [userId] };

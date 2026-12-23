@@ -13,6 +13,7 @@ import type {
   Member,
   NotificationSettings,
   Reaction,
+  ReminderDefaults,
   Repeat,
   Rsvp,
   StartCalendar,
@@ -38,6 +39,8 @@ export type UserRow = {
   birthdayLeapMonth?: boolean;
   /** (#562) 달력 칸 음력 표시. 없으면 끔 */
   showLunar?: boolean;
+  /** (#620) 새 일정 기본 알림. 없으면 둘 다 없음 */
+  defaultReminders?: ReminderDefaults;
   /** (#515) 역할. 없으면 user. 목 기본 사용자(나)는 관리자 화면을 볼 수 있게 admin */
   role?: "user" | "admin";
   /** (#515) 공지 목록을 본 시각. 없으면 아직 */
