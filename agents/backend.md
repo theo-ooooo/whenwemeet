@@ -28,6 +28,7 @@ Controller → Service → Repository → PrismaService
 - **Prisma 호출(`prisma.*`, `$transaction`)은 `*.repository.ts` 에만 둔다.** Service 에는 쿼리가 한 줄도 없어야 한다. Service 는 권한 판단, 규칙, 조합만
 - Repository 는 도메인 단위: `users`, `groups`, `memberships`, `events`, `anniversaries`, `event-logs`. 메서드 이름은 의도를 드러내게 (`findMemberGroupIds(userId)`, `listBusyRanges(groupIds, from, to)`), `select` 는 Repository 안에서 고정
 - 여러 테이블을 한 트랜잭션으로 묶어야 하면 Repository 에 그 단위의 메서드를 하나 둔다 (`leaveGroupTx(...)`). Service 가 `$transaction` 을 열지 않는다
+- 관리자 조치는 바꾸는 쓰기와 조치 기록(`recordActionTx(tx, ...)`)을 같은 트랜잭션에 넣는다. Service 에서 따로 기록하지 않는다 (#628)
 - 테스트: Service 는 Repository 목, Repository 는 실 DB(e2e) 로
 
 ## 규칙

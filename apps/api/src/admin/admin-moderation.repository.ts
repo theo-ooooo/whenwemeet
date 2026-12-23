@@ -6,7 +6,15 @@ import {
   FileUrlBuilder,
 } from '../files/file-url.builder.js';
 import { START_CALENDAR_RESET } from '../memberships/memberships.repository.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
+import {
+  type AdminActionInput,
+  recordActionTx,
+} from './admin-actions.repository.js';
+import {
+  type CloseReportsInput,
+  closeOpenReportsTx,
+} from './admin-reports.repository.js';
 
 /**
  * (#515) 관리자 팀, 일정 관리 저장소 (D-286). 멤버 화면의 읽기와 달리 숨긴 것도 읽는다(VISIBLE_EVENT_WHERE 를 쓰지 않는다).
@@ -267,6 +275,25 @@ function pageOf<T extends { id: number }>(
   };
 }
 
+/** 숨기기, 삭제와 같은 트랜잭션에서 남길 것 (#628): 조치 기록 한 줄, 닫을 신고(숨김 해제는 null) */
+export interface ModerationTrail {
+  action: AdminActionInput;
+  closeReports: CloseReportsInput | null;
+}
+
+async function leaveTrailTx(db: Db, trail: ModerationTrail): Promise<void> {
+  await recordActionTx(db, trail.action);
+  if (trail.closeReports) await closeOpenReportsTx(db, trail.closeReports);
+}
+
+function hiddenData(input: HideInput | null) {
+  return {
+    hiddenAt: input?.hiddenAt ?? null,
+    hiddenReason: input?.reason ?? null,
+    hiddenById: input?.hiddenById ?? null,
+  };
+}
+
 @Injectable()
 export class AdminModerationRepository {
   constructor(
@@ -393,26 +420,28 @@ export class AdminModerationRepository {
     });
   }
 
-  /** 숨기기(input) 또는 숨김 해제(null). 없는 팀이면 false */
-  async setGroupHidden(id: number, input: HideInput | null): Promise<boolean> {
-    const { count } = await this.prisma.group.updateMany({
-      where: { id },
-      data: input
-        ? {
-            hiddenAt: input.hiddenAt,
-            hiddenReason: input.reason,
-            hiddenById: input.hiddenById,
-          }
-        : { hiddenAt: null, hiddenReason: null, hiddenById: null },
+  /** 숨기기(input) 또는 숨김 해제(null) + 남길 것. 없는 팀이면 false 이고 아무것도 남기지 않는다 */
+  setGroupHiddenTx(
+    id: number,
+    input: HideInput | null,
+    trail: ModerationTrail,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.group.updateMany({
+        where: { id },
+        data: hiddenData(input),
+      });
+      if (count === 0) return false;
+      await leaveTrailTx(tx, trail);
+      return true;
     });
-    return count > 0;
   }
 
   /**
    * 팀 삭제 (모든 멤버에게서). 마지막 멤버가 나갈 때와 같은 정리: 이 팀을 처음 여는 달력으로 고정한 사용자는 LAST 로 되돌리고(D-192)
-   * 팀을 지우면 멤버십, 일정, 기념일, 할 일, 투표, 공유 링크, 구독 주소, 기록이 FK Cascade 로 같이 지워진다. 없으면 false
+   * 팀을 지우면 멤버십, 일정, 기념일, 할 일, 투표, 공유 링크, 구독 주소, 기록이 FK Cascade 로 같이 지워진다. 남길 것까지 한 트랜잭션. 없으면 false
    */
-  async deleteGroupTx(id: number): Promise<boolean> {
+  async deleteGroupTx(id: number, trail: ModerationTrail): Promise<boolean> {
     return this.prisma.$transaction(async (tx) => {
       const found = await tx.group.findUnique({
         where: { id },
@@ -424,6 +453,7 @@ export class AdminModerationRepository {
         data: START_CALENDAR_RESET,
       });
       await tx.group.delete({ where: { id } });
+      await leaveTrailTx(tx, trail);
       return true;
     });
   }
@@ -472,26 +502,32 @@ export class AdminModerationRepository {
     };
   }
 
-  async setEventHidden(id: number, input: HideInput | null): Promise<boolean> {
-    const { count } = await this.prisma.event.updateMany({
-      where: { id },
-      data: input
-        ? {
-            hiddenAt: input.hiddenAt,
-            hiddenReason: input.reason,
-            hiddenById: input.hiddenById,
-          }
-        : { hiddenAt: null, hiddenReason: null, hiddenById: null },
+  setEventHiddenTx(
+    id: number,
+    input: HideInput | null,
+    trail: ModerationTrail,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.event.updateMany({
+        where: { id },
+        data: hiddenData(input),
+      });
+      if (count === 0) return false;
+      await leaveTrailTx(tx, trail);
+      return true;
     });
-    return count > 0;
   }
 
   /**
    * 일정 삭제 (반복이면 원본째). 예외, 참여자, 응답, 반응, 공유 링크, 가져오기 기록은 FK Cascade, 새 소식 기록과 투표의 일정 연결은 SetNull.
    * 멤버 삭제와 달리 새 소식 기록, 변경 알림, 되돌리기 보관을 남기지 않는다 (관리자 조치 기록만, D-286). 없으면 false
    */
-  async deleteEvent(id: number): Promise<boolean> {
-    const { count } = await this.prisma.event.deleteMany({ where: { id } });
-    return count > 0;
+  deleteEventTx(id: number, trail: ModerationTrail): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.event.deleteMany({ where: { id } });
+      if (count === 0) return false;
+      await leaveTrailTx(tx, trail);
+      return true;
+    });
   }
 }

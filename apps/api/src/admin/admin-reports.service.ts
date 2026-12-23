@@ -5,7 +5,6 @@ import {
   type AdminUserRow,
   UsersRepository,
 } from '../users/users.repository.js';
-import { AdminActionsRepository } from './admin-actions.repository.js';
 import {
   type AdminEventDetail,
   type AdminGroupDetail,
@@ -50,7 +49,6 @@ export class AdminReportsService {
     private readonly repo: AdminReportsRepository,
     private readonly moderation: AdminModerationRepository,
     private readonly users: UsersRepository,
-    private readonly actions: AdminActionsRepository,
   ) {}
 
   list(
@@ -112,21 +110,13 @@ export class AdminReportsService {
   ): Promise<AdminReportTarget> {
     const target = await this.repo.findTargetOf(reportId);
     if (!target) throw new ApiException('NOT_FOUND', REPORT_NOT_FOUND);
-    const closed = await this.repo.closeOpen({
+    await this.repo.closeOpenTx({
       ...target,
       status,
       adminId,
       resolution,
       at: now,
     });
-    if (closed > 0) {
-      await this.actions.record({
-        adminId,
-        action: status === 'resolved' ? 'report_resolve' : 'report_dismiss',
-        ...target,
-        reason: resolution,
-      });
-    }
     return this.target(target.targetType, target.targetId);
   }
 

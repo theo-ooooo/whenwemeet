@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AdminActionInput,
+  recordActionTx,
+} from '../admin/admin-actions.repository.js';
+import {
   type AnniversaryReminder,
   type AnniversaryReminderFlags,
   DEFAULT_ANNIVERSARY_REMINDERS,
@@ -19,9 +23,10 @@ import {
   FileUrlBuilder,
   type FileLocation,
 } from '../files/file-url.builder.js';
+import { consumeSignupTicketTx } from '../email-login/email-login.repository.js';
 import type { CalendarType, UserRole } from '../generated/prisma/enums.js';
 import { MembershipsRepository } from '../memberships/memberships.repository.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
 import type { EventReminder } from '../push/remind-at.js';
 
 /** 사진은 File 의 provider/key 로 읽는다 (결정기록 D-38, D-56). 밖으로는 `toUserSummary` 로 `profileImageUrl` 로 바꿔 내보낸다 */
@@ -92,6 +97,13 @@ export interface StartCalendarRow {
 }
 
 /** 가입 시 만들 사용자와 연결 계정. 소셜 프로필 사진은 가입 뒤 R2 로 따로 복사한다 (AvatarsService.importFromUrl) */
+/** 가입과 함께 만드는 개인 팀 */
+interface NewPersonalGroup {
+  name: string;
+  color: string;
+  publicCode: string;
+}
+
 export interface NewAccountInput {
   provider: AuthProvider;
   providerUserId: string;
@@ -457,18 +469,25 @@ export class UsersRepository {
     return row?.role ?? null;
   }
 
-  /** (#515) 역할 바꾸기. 없는 사용자면 null */
-  async updateRole(id: number, role: UserRole): Promise<AdminUserRow | null> {
-    const { count } = await this.prisma.user.updateMany({
-      where: { id },
-      data: { role },
+  /** (#515) 역할 바꾸기와 조치 기록을 한 트랜잭션으로. 없는 사용자면 null 이고 기록하지 않는다 */
+  updateRoleTx(
+    id: number,
+    role: UserRole,
+    action: AdminActionInput,
+  ): Promise<AdminUserRow | null> {
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id },
+        data: { role },
+      });
+      if (count === 0) return null;
+      await recordActionTx(tx, action);
+      const row = await tx.user.findUniqueOrThrow({
+        where: { id },
+        select: ADMIN_USER_SELECT,
+      });
+      return toAdminUserRow(row, this.urls);
     });
-    if (count === 0) return null;
-    const row = await this.prisma.user.findUniqueOrThrow({
-      where: { id },
-      select: ADMIN_USER_SELECT,
-    });
-    return toAdminUserRow(row, this.urls);
   }
 
   /** (#515) 관리자 사용자 상세 한 줄. 없으면 null */
@@ -592,45 +611,67 @@ export class UsersRepository {
   /** 사용자 + 연결 계정 + PERSONAL 팀 + 첫 멤버십을 한 트랜잭션으로 */
   createWithAccountTx(
     input: NewAccountInput,
-    personalGroup: { name: string; color: string; publicCode: string },
+    personalGroup: NewPersonalGroup,
   ): Promise<UserSummary> {
+    return this.prisma.$transaction((tx) =>
+      this.insertAccount(tx, input, personalGroup),
+    );
+  }
+
+  /**
+   * (#628) 이메일 가입: 가입 티켓 소비와 계정 만들기를 한 트랜잭션으로. 만들기가 실패하면 티켓이 남아 다시 시도할 수 있다.
+   * 이미 쓴 티켓이면 null
+   */
+  createFromSignupTicketTx(
+    ticket: { hash: string; now: Date },
+    input: NewAccountInput,
+    personalGroup: NewPersonalGroup,
+  ): Promise<UserSummary | null> {
     return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          nickname: input.nickname,
-          // (#369) 내 생일 알림 시점의 기본(당일만, D-232). 생일을 넣기 전에도 저장해 두고 PATCH /me/birthday 가 바꾼다
-          birthdayReminders: {
-            create: rowsFromFlags(
-              toReminderFlags(DEFAULT_ANNIVERSARY_REMINDERS),
-            ),
-          },
-          authAccounts: {
-            create: {
-              provider: input.provider,
-              providerUserId: input.providerUserId,
-              email: input.email,
-              ...(input.rawProfile === null
-                ? {}
-                : { rawProfile: input.rawProfile }),
-              ...input.credentials,
-            },
-          },
-        },
-        select: USER_SELECT,
-      });
-      await tx.group.create({
-        data: {
-          type: 'PERSONAL',
-          name: personalGroup.name,
-          inviteCode: null,
-          publicCode: personalGroup.publicCode,
-          memberships: {
-            create: { userId: user.id, color: personalGroup.color },
-          },
-        },
-      });
-      return toUserSummary(user, this.urls);
+      if (!(await consumeSignupTicketTx(tx, ticket.hash, ticket.now)))
+        return null;
+      return this.insertAccount(tx, input, personalGroup);
     });
+  }
+
+  private async insertAccount(
+    db: Db,
+    input: NewAccountInput,
+    personalGroup: NewPersonalGroup,
+  ): Promise<UserSummary> {
+    const user = await db.user.create({
+      data: {
+        nickname: input.nickname,
+        // (#369) 내 생일 알림 시점의 기본(당일만, D-232). 생일을 넣기 전에도 저장해 두고 PATCH /me/birthday 가 바꾼다
+        birthdayReminders: {
+          create: rowsFromFlags(toReminderFlags(DEFAULT_ANNIVERSARY_REMINDERS)),
+        },
+        authAccounts: {
+          create: {
+            provider: input.provider,
+            providerUserId: input.providerUserId,
+            email: input.email,
+            ...(input.rawProfile === null
+              ? {}
+              : { rawProfile: input.rawProfile }),
+            ...input.credentials,
+          },
+        },
+      },
+      select: USER_SELECT,
+    });
+    await db.group.create({
+      data: {
+        type: 'PERSONAL',
+        name: personalGroup.name,
+        inviteCode: null,
+        publicCode: personalGroup.publicCode,
+        memberships: {
+          create: { userId: user.id, color: personalGroup.color },
+        },
+      },
+    });
+    return toUserSummary(user, this.urls);
   }
 
   /**

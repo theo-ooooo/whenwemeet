@@ -46,6 +46,6 @@ import { AdminUsersService } from './admin-users.service.js';
     AdminStatsClock,
     AdminStatsService,
   ],
-  exports: [AdminAccess, AdminGuard, AdminActionsRepository],
+  exports: [AdminAccess, AdminGuard],
 })
 export class AdminModule {}

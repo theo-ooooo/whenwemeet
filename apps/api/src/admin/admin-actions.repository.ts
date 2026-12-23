@@ -3,7 +3,7 @@ import type {
   AdminActionType,
   AdminTargetType,
 } from '../generated/prisma/enums.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
 
 /** (#515) 관리자 조치 기록 한 줄 (D-286). admin 은 탈퇴했으면 null */
 export interface AdminActionRow {
@@ -34,16 +34,20 @@ const ACTION_SELECT = {
   admin: { select: { id: true, nickname: true } },
 } as const;
 
-/** (#515) 관리자 조치 기록 저장소. 쓰기는 조치가 성공한 뒤 한 줄, 읽기는 최근 것 먼저 */
+/** 조치 기록 한 줄. 조치를 저장하는 트랜잭션 안에서 부른다: 기록이 실패하면 조치도 되돌아간다 (#628) */
+export async function recordActionTx(
+  db: Db,
+  input: AdminActionInput,
+): Promise<void> {
+  await db.adminAction.create({
+    data: { ...input, reason: input.reason ?? null },
+  });
+}
+
+/** (#515) 관리자 조치 기록 읽기. 최근 것 먼저. 쓰기는 `recordActionTx` */
 @Injectable()
 export class AdminActionsRepository {
   constructor(private readonly prisma: PrismaService) {}
-
-  async record(input: AdminActionInput): Promise<void> {
-    await this.prisma.adminAction.create({
-      data: { ...input, reason: input.reason ?? null },
-    });
-  }
 
   /** id 내림차순. cursor 는 앞 페이지 마지막 id */
   async list({
