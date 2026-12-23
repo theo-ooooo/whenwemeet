@@ -4,7 +4,8 @@ import { MemberResolver } from '../common/member.js';
 import { parsePublicCode } from '../common/public-code.js';
 import { parseIsoDate } from '../common/validation.js';
 import { MembershipService } from '../groups/membership.service.js';
-import { remindAt } from '../push/remind-at.js';
+import { type EventReminder, remindAt } from '../push/remind-at.js';
+import { UsersRepository } from '../users/users.repository.js';
 import { EventResponsesRepository } from '../event-responses/event-responses.repository.js';
 import {
   reactionMembers,
@@ -105,7 +106,17 @@ export class EventsService {
     private readonly memberships: MembershipService,
     private readonly responses: EventResponsesRepository,
     private readonly series: EventSeriesService,
+    private readonly users: UsersRepository,
   ) {}
+
+  /** (#620) 알림을 고르지 않은 새 일정은 만든 사람의 기본 알림 (D-304) */
+  private async defaultReminder(
+    userId: number,
+    allDay: boolean,
+  ): Promise<EventReminder> {
+    const defaults = await this.users.findDefaultReminders(userId);
+    return allDay ? defaults.allDay : defaults.timed;
+  }
 
   /**
    * (#190) 일정들에 응답 집계를 붙인다. 목록 창의 회차 날짜 범위로 응답, 반응을 한 번씩 읽는다 (D-224)
@@ -434,7 +445,10 @@ export class EventsService {
     const repeat = dto.repeat ?? null;
     const repeatUntil = dto.repeatUntil ?? null;
     assertRepeatRule(repeat, repeatUntil, startsAt, endsAt);
-    const reminder = resolveReminder(dto.reminder, 'NONE', dto.allDay);
+    const reminder =
+      dto.reminder === undefined
+        ? await this.defaultReminder(userId, dto.allDay)
+        : resolveReminder(dto.reminder, 'NONE', dto.allDay);
     // (#248) 생략하면 [요청자] (D-131, D-133). 멤버 검사는 저장 트랜잭션 안에서. (#444) 'ALL' 은 지금 멤버 id 목록 (D-263)
     const resolver = await this.memberships.resolverFor(groupId);
     const participants = resolveParticipants(

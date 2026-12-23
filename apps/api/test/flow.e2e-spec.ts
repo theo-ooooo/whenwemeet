@@ -54,6 +54,7 @@ describe('핵심 흐름 (e2e)', () => {
       'assistant',
       'birthday',
       'createdAt',
+      'defaultReminders',
       'hasUnreadNotice',
       'id',
       'isAdmin',

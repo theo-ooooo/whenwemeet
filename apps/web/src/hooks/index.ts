@@ -94,6 +94,7 @@ export { useDeleteMe } from "./useDeleteMe";
 export { useUpdateMe } from "./useUpdateMe";
 export { useUpdateStartCalendar } from "./useUpdateStartCalendar";
 export { useUpdateBirthday } from "./useUpdateBirthday";
+export { useUpdateDefaultReminders } from "./useUpdateDefaultReminders";
 export { useUpdateLunarDisplay } from "./useUpdateLunarDisplay";
 export { useUploadAvatar } from "./useUploadAvatar";
 export { useDeleteAvatar } from "./useDeleteAvatar";

@@ -5,6 +5,7 @@ import { parseBirthday } from "@/lib/birthday";
 import { maskEmail, normalizeEmail } from "@/lib/email-login";
 import { errorBody } from "@/lib/envelope";
 import { parseId } from "@/lib/id";
+import { isReminderAllowed, NO_REMINDER_DEFAULTS, reminderError, reminderOf } from "@/lib/reminder";
 import type { AnniversaryReminder, NotificationSettings } from "@/lib/types";
 import { ME_ID } from "../fixtures";
 import { consumeMockLinkCode } from "../email-login";
@@ -61,6 +62,8 @@ export function meRoutes(req: AuthedReq): MockResult | null {
         hasUnreadNotice: hasUnreadNotice(s, u.id),
         // (#562) 달력 칸 음력 표시
         showLunar: u.showLunar ?? false,
+        // (#620) 새 일정 기본 알림
+        defaultReminders: u.defaultReminders ?? NO_REMINDER_DEFAULTS,
       });
     }
     if (method === "PATCH") {
@@ -112,6 +115,21 @@ export function meRoutes(req: AuthedReq): MockResult | null {
     if (typeof body?.showLunar !== "boolean") return err(400, "VALIDATION_FAILED", "showLunar 는 true 나 false 여야 해요");
     u.showLunar = body.showLunar;
     return ok({ showLunar: u.showLunar });
+  }
+
+  // (#620) /me/default-reminders. 보낸 칸만 바꾼다. 종일 여부에 맞지 않는 값은 400
+  if (seg[0] === "me" && seg[1] === "default-reminders" && seg.length === 2 && method === "PATCH") {
+    const u = s.users.find((x) => x.id === userId)!;
+    const next = { ...(u.defaultReminders ?? NO_REMINDER_DEFAULTS) };
+    for (const key of ["timed", "allDay"] as const) {
+      if (body?.[key] === undefined) continue;
+      const v = reminderOf(body[key]);
+      const allDay = key === "allDay";
+      if (v !== body[key] || !isReminderAllowed(v, allDay)) return err(400, "VALIDATION_FAILED", reminderError(allDay ? "AT_START" : "DAY_OF_0900", allDay)!);
+      next[key] = v;
+    }
+    u.defaultReminders = next;
+    return ok(next);
   }
 
   // (#300) /me/start-calendar (api.md 2.1, D-191). 짝이 틀리면 400, 내 팀이 아니면 403, 개인 팀은 PERSONAL 로 (400)

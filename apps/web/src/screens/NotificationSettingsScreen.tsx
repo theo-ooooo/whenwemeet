@@ -4,6 +4,7 @@
 //   토글 6개: 계정 단위라 다른 기기에도 적용. 누르면 바로 저장, 실패하면 되돌리고 토스트
 //   (#277) "주간 요약"(기본 켬), "다 같이 비는 시간"(조용한 팀 깨우기, 기본 끔 D-204)
 //   (#528) 맨 아래 "공지"(기본 켬, D-287). 팀과 무관한 운영 공지라 팀 설정의 "이 팀 알림 받기" 와 상관없다
+//   (#620) "새 일정 기본 알림": 이 기기 줄 아래 (DefaultReminderGroup)
 //   (#378) 팀 화면 뼈대(AppShell) 안이라 다른 화면과 같은 앱 머리줄이 있다. 머리줄 "‹ 알림", 토글은 설정 줄(ToggleRow) + 설명 한 줄.
 //   "알림은 앱에서 받을 수 있어요" 는 웹 브라우저에서만 (usePushNote: 앱이면 null 또는 업데이트 안내)
 import { useCallback, useState, useSyncExternalStore } from "react";
@@ -15,6 +16,7 @@ import { messageOf, useNotificationSettings, useUpdateNotificationSettings } fro
 import { appSupportsPush, openAppSettings, requestPushStatus, type PushStatus } from "@/lib/app-bridge";
 import { canAskPermission, recordPrompt } from "@/lib/push";
 import { usePushRegistrar, usePushSync } from "@/lib/usePushSync";
+import { DefaultReminderGroup } from "./notification-settings/DefaultReminderGroup";
 import { NOTIFICATION_KINDS as KINDS } from "@/lib/notification-kinds";
 import type { NotificationSettings } from "@/lib/types";
 
@@ -141,7 +143,10 @@ export function NotificationSettingsScreen() {
       <ScreenHeader title="알림" fallbackHref="/me" backLabel="내 정보로" />
 
       <div className="mt-3 space-y-5 main-lg:grid main-lg:grid-cols-2 main-lg:items-start main-lg:gap-3 main-lg:space-y-0">
-        <div>{supported ? <DeviceRow /> : note && <p className="rounded-xl bg-paper px-3.5 py-3 text-[14px] leading-5 text-soft">{note}</p>}</div>
+        <div className="space-y-5">
+          {supported ? <DeviceRow /> : note && <p className="rounded-xl bg-paper px-3.5 py-3 text-[14px] leading-5 text-soft">{note}</p>}
+          <DefaultReminderGroup />
+        </div>
         {settingsQ.error && !settings ? (
           <ErrorState message={messageOf(settingsQ.error, "알림 설정을 불러오지 못했어요")} onRetry={settingsQ.refetch} />
         ) : (

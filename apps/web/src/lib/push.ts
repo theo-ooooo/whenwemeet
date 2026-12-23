@@ -174,9 +174,65 @@ export async function maybeOpenPushPrompt(): Promise<void> {
   if (shouldPrompt({ supported: true, permission: status?.permission ?? null, canAskAgain: status?.canAskAgain, record: promptRecord() })) setPromptOpen(true);
 }
 
+/* ---------- (#621) 알림이 꺼진 기기 안내 띠 (D-305) ---------- */
+
+/** 띠를 닫은 시각(ms). 기기 단위 */
+export const PUSH_OFF_KEY = "wwm_push_off_closed";
+/** 닫은 뒤 다시 보이기까지 30일 */
+export const PUSH_OFF_CLOSED_MS = 30 * 24 * 3_600_000;
+
+/** 띠를 눌렀을 때 할 일. ask = OS 권한 창, settings = 기기 설정 */
+export type PushOffAction = "ask" | "settings";
+
+/**
+ * 띠를 보일지와 눌렀을 때 할 일. 보이지 않으면 null.
+ * - 다시 물을 수 없게 꺼진 기기: 기기 설정
+ * - 안내 시트에서 [알림 받기] 를 눌렀지만 허용하지 않은 기기: 안내 시트가 다시 뜨지 않으니 여기서 한 번 더 묻는다
+ * - 답한 적 없거나 [나중에] 를 고른 기기는 안내 시트가 맡는다
+ */
+export function pushOffAction(status: PushStatus | null, record: PromptRecord | null, closedAt: number | null, now: number): PushOffAction | null {
+  if (!status || status.permission === "granted") return null;
+  if (closedAt !== null && now >= closedAt && now - closedAt < PUSH_OFF_CLOSED_MS) return null;
+  if (!canAskPermission(status.permission, status.canAskAgain)) return "settings";
+  return record === "accepted" ? "ask" : null;
+}
+
+function pushOffClosedAt(): number | null {
+  const raw = read("local", PUSH_OFF_KEY);
+  return raw && /^\d{1,16}$/.test(raw) ? Number(raw) : null;
+}
+
+let offAction: PushOffAction | null = null;
+const offListeners = new Set<Listener>();
+
+export function subscribePushOff(l: Listener): () => void {
+  offListeners.add(l);
+  return () => offListeners.delete(l);
+}
+
+export const currentPushOff = () => offAction;
+
+function setPushOff(next: PushOffAction | null): void {
+  if (offAction === next) return;
+  offAction = next;
+  offListeners.forEach((l) => l());
+}
+
+/** 셸이 알려 준 권한 상태로 띠를 맞춘다. 응답이 없으면(시간 초과) 그대로 둔다 */
+export function notePushStatus(status: PushStatus | null): void {
+  if (status) setPushOff(pushOffAction(status, promptRecord(), pushOffClosedAt(), Date.now()));
+}
+
+export function closePushOff(): void {
+  write("local", PUSH_OFF_KEY, String(Date.now()));
+  setPushOff(null);
+}
+
 /** 테스트 전용 초기화 */
 export function resetPromptStateForTest(): void {
   promptOpen = false;
   promptChecked = false;
   listeners.clear();
+  offAction = null;
+  offListeners.clear();
 }
