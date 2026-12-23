@@ -11,16 +11,16 @@ import {
   type AdminUserRow,
   UsersRepository,
 } from '../users/users.repository.js';
-import { AdminActionsRepository } from './admin-actions.repository.js';
+import type { AdminActionInput } from './admin-actions.repository.js';
 import {
   type AdminEventDetail,
   type AdminEventRow,
   type AdminGroupDetail,
   type AdminGroupRow,
   AdminModerationRepository,
+  type ModerationTrail,
   type AdminPushDevice,
 } from './admin-moderation.repository.js';
-import { AdminReportsRepository } from './admin-reports.repository.js';
 
 const GROUP_NOT_FOUND = '팀을 찾을 수 없어요';
 const EVENT_NOT_FOUND = '일정을 찾을 수 없어요';
@@ -35,6 +35,28 @@ export interface AdminUserNotifications {
 }
 
 /**
+ * 숨기기, 삭제가 남길 것 (#536, D-289): 조치 기록 + 그 대상의 접수 중 신고를 처리 완료로 닫기.
+ * 신고 탭에서 하든 팀, 일정 탭에서 하든 같다. 신고의 메모 = "숨김: 사유" 또는 "삭제" (200자)
+ */
+function closingTrail(
+  action: AdminActionInput & { targetType: 'group' | 'event' },
+  resolution: string,
+  at: Date,
+): ModerationTrail {
+  return {
+    action,
+    closeReports: {
+      targetType: action.targetType,
+      targetId: action.targetId,
+      status: 'resolved',
+      adminId: action.adminId,
+      resolution: resolution.slice(0, 200),
+      at,
+    },
+  };
+}
+
+/**
  * (#515) 관리자 팀, 일정 관리 (api.md 2.16, D-286). 숨기기는 사유 필수, 숨김 해제, 삭제. 바뀐 뒤 조치 기록 한 줄.
  * 관리자 확인은 컨트롤러의 AdminGuard
  */
@@ -43,40 +65,8 @@ export class AdminModerationService {
   constructor(
     private readonly repo: AdminModerationRepository,
     private readonly users: UsersRepository,
-    private readonly actions: AdminActionsRepository,
     private readonly preferences: NotificationPreferencesRepository,
-    private readonly reports: AdminReportsRepository,
   ) {}
-
-  /**
-   * (#536) 숨기거나 지운 대상의 접수 중 신고를 처리 완료로 닫는다(D-289). 신고 탭에서 숨겨도, 팀, 일정 탭에서 숨겨도 같다.
-   * 닫은 신고가 있으면 조치 기록 report_resolve 한 줄 (메모 = "숨김: 사유" 또는 "삭제")
-   */
-  private async closeReports(
-    adminId: number,
-    targetType: 'group' | 'event',
-    targetId: number,
-    resolution: string,
-    at: Date,
-  ): Promise<void> {
-    const note = resolution.slice(0, 200);
-    const closed = await this.reports.closeOpen({
-      targetType,
-      targetId,
-      status: 'resolved',
-      adminId,
-      resolution: note,
-      at,
-    });
-    if (closed > 0)
-      await this.actions.record({
-        adminId,
-        action: 'report_resolve',
-        targetType,
-        targetId,
-        reason: note,
-      });
-  }
 
   listGroups(
     query: PageQuery & { q: string | null; type: GroupType | null },
@@ -96,50 +86,56 @@ export class AdminModerationService {
     reason: string,
     now = new Date(),
   ): Promise<AdminGroupDetail> {
-    if (
-      !(await this.repo.setGroupHidden(id, {
-        reason,
-        hiddenAt: now,
-        hiddenById: adminId,
-      }))
-    )
-      throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'group_hide',
-      targetType: 'group',
-      targetId: id,
-      reason,
-    });
-    await this.closeReports(adminId, 'group', id, `숨김: ${reason}`, now);
+    const hidden = await this.repo.setGroupHiddenTx(
+      id,
+      { reason, hiddenAt: now, hiddenById: adminId },
+      closingTrail(
+        {
+          adminId,
+          action: 'group_hide',
+          targetType: 'group',
+          targetId: id,
+          reason,
+        },
+        `숨김: ${reason}`,
+        now,
+      ),
+    );
+    if (!hidden) throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
     return this.group(id);
   }
 
   async unhideGroup(adminId: number, id: number): Promise<AdminGroupDetail> {
-    if (!(await this.repo.setGroupHidden(id, null)))
-      throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'group_unhide',
-      targetType: 'group',
-      targetId: id,
+    const shown = await this.repo.setGroupHiddenTx(id, null, {
+      action: {
+        adminId,
+        action: 'group_unhide',
+        targetType: 'group',
+        targetId: id,
+      },
+      closeReports: null,
     });
+    if (!shown) throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
     return this.group(id);
   }
 
   /** 모든 멤버에게서 팀을 지운다. 기록의 reason 에 팀 이름을 남긴다(행이 사라지므로) */
   async deleteGroup(adminId: number, id: number): Promise<{ ok: true }> {
     const row = await this.repo.findGroup(id);
-    if (!row || !(await this.repo.deleteGroupTx(id)))
+    if (!row) throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
+    const trail = closingTrail(
+      {
+        adminId,
+        action: 'group_delete',
+        targetType: 'group',
+        targetId: id,
+        reason: row.name.slice(0, 200),
+      },
+      '삭제',
+      new Date(),
+    );
+    if (!(await this.repo.deleteGroupTx(id, trail)))
       throw new ApiException('NOT_FOUND', GROUP_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'group_delete',
-      targetType: 'group',
-      targetId: id,
-      reason: row.name.slice(0, 200),
-    });
-    await this.closeReports(adminId, 'group', id, '삭제', new Date());
     return { ok: true };
   }
 
@@ -161,49 +157,55 @@ export class AdminModerationService {
     reason: string,
     now = new Date(),
   ): Promise<AdminEventDetail> {
-    if (
-      !(await this.repo.setEventHidden(id, {
-        reason,
-        hiddenAt: now,
-        hiddenById: adminId,
-      }))
-    )
-      throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'event_hide',
-      targetType: 'event',
-      targetId: id,
-      reason,
-    });
-    await this.closeReports(adminId, 'event', id, `숨김: ${reason}`, now);
+    const hidden = await this.repo.setEventHiddenTx(
+      id,
+      { reason, hiddenAt: now, hiddenById: adminId },
+      closingTrail(
+        {
+          adminId,
+          action: 'event_hide',
+          targetType: 'event',
+          targetId: id,
+          reason,
+        },
+        `숨김: ${reason}`,
+        now,
+      ),
+    );
+    if (!hidden) throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
     return this.event(id);
   }
 
   async unhideEvent(adminId: number, id: number): Promise<AdminEventDetail> {
-    if (!(await this.repo.setEventHidden(id, null)))
-      throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'event_unhide',
-      targetType: 'event',
-      targetId: id,
+    const shown = await this.repo.setEventHiddenTx(id, null, {
+      action: {
+        adminId,
+        action: 'event_unhide',
+        targetType: 'event',
+        targetId: id,
+      },
+      closeReports: null,
     });
+    if (!shown) throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
     return this.event(id);
   }
 
   async deleteEvent(adminId: number, id: number): Promise<{ ok: true }> {
     const row = await this.repo.findEvent(id);
-    if (!row || !(await this.repo.deleteEvent(id)))
+    if (!row) throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
+    const trail = closingTrail(
+      {
+        adminId,
+        action: 'event_delete',
+        targetType: 'event',
+        targetId: id,
+        reason: row.title.slice(0, 200),
+      },
+      '삭제',
+      new Date(),
+    );
+    if (!(await this.repo.deleteEventTx(id, trail)))
       throw new ApiException('NOT_FOUND', EVENT_NOT_FOUND);
-    await this.actions.record({
-      adminId,
-      action: 'event_delete',
-      targetType: 'event',
-      targetId: id,
-      reason: row.title.slice(0, 200),
-    });
-    await this.closeReports(adminId, 'event', id, '삭제', new Date());
     return { ok: true };
   }
 

@@ -1,4 +1,3 @@
-import { AdminActionsRepository } from '../admin/admin-actions.repository.js';
 import { mockRepository, RepositoryMock } from '../testing/repository-mock.js';
 import {
   type AppReleaseRow,
@@ -54,7 +53,6 @@ describe('앱 버전 비교 (#539, D-292)', () => {
 
 describe('AppReleasesService (#539)', () => {
   let repo: RepositoryMock<AppReleasesRepository>;
-  let actions: RepositoryMock<AdminActionsRepository>;
   let service: AppReleasesService;
   const at = new Date('2026-11-25T00:00:00.000Z');
   const row = (overrides: Partial<AppReleaseRow> = {}): AppReleaseRow => ({
@@ -67,11 +65,13 @@ describe('AppReleasesService (#539)', () => {
     ...overrides,
   });
 
+  /** 저장한 행으로 만든 조치 기록 (저장소가 같은 트랜잭션에서 부른다) */
+  const savedAction = (saved: AppReleaseRow) =>
+    repo.upsertTx.mock.lastCall![2](saved);
+
   beforeEach(() => {
     repo = mockRepository(AppReleasesRepository);
-    actions = mockRepository(AdminActionsRepository);
-    actions.record.mockResolvedValue(undefined);
-    service = new AppReleasesService(repo as never, actions as never);
+    service = new AppReleasesService(repo as never);
   });
 
   it('get: 행이 없으면 버전 null(안내 안 함)과 기본 스토어 주소', async () => {
@@ -117,11 +117,15 @@ describe('AppReleasesService (#539)', () => {
 
   it('update: 준 값만 고치고 app_release_update 기록(사유에 기종과 두 버전)', async () => {
     repo.findByPlatform.mockResolvedValue(row());
-    repo.upsert.mockResolvedValue(row({ latestVersion: '1.5.0' }));
+    repo.upsertTx.mockResolvedValue(row({ latestVersion: '1.5.0' }));
     const out = await service.update(9, 'ios', { latestVersion: '1.5.0' });
-    expect(repo.upsert).toHaveBeenCalledWith('ios', { latestVersion: '1.5.0' });
+    expect(repo.upsertTx).toHaveBeenCalledWith(
+      'ios',
+      { latestVersion: '1.5.0' },
+      expect.any(Function),
+    );
     expect(out.latestVersion).toBe('1.5.0');
-    expect(actions.record).toHaveBeenCalledWith({
+    expect(savedAction(row({ latestVersion: '1.5.0' }))).toEqual({
       adminId: 9,
       action: 'app_release_update',
       targetType: 'app_release',
@@ -132,7 +136,7 @@ describe('AppReleasesService (#539)', () => {
 
   it('update: null 은 지움, 처음이면 행을 만든다(사유 "없음")', async () => {
     repo.findByPlatform.mockResolvedValue(null);
-    repo.upsert.mockResolvedValue(
+    repo.upsertTx.mockResolvedValue(
       row({
         id: 3,
         platform: 'android',
@@ -146,17 +150,21 @@ describe('AppReleasesService (#539)', () => {
       minVersion: null,
       storeUrl: null,
     });
-    expect(repo.upsert).toHaveBeenCalledWith('android', {
-      latestVersion: null,
-      minVersion: null,
-      storeUrl: null,
-    });
-    expect(actions.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        targetId: 3,
-        reason: 'android 최신 없음, 최소 없음',
-      }),
+    expect(repo.upsertTx).toHaveBeenCalledWith(
+      'android',
+      { latestVersion: null, minVersion: null, storeUrl: null },
+      expect.any(Function),
     );
+    expect(
+      savedAction(
+        row({
+          id: 3,
+          platform: 'android',
+          latestVersion: null,
+          minVersion: null,
+        }),
+      ),
+    ).toMatchObject({ targetId: 3, reason: 'android 최신 없음, 최소 없음' });
   });
 
   it('update: 고친 결과의 최소 버전이 최신보다 높으면 400 (저장, 기록 없음). 같으면 된다', async () => {
@@ -170,24 +178,28 @@ describe('AppReleasesService (#539)', () => {
     await expect(
       service.update(9, 'ios', { latestVersion: '1.0.9' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    expect(repo.upsert).not.toHaveBeenCalled();
-    expect(actions.record).not.toHaveBeenCalled();
+    expect(repo.upsertTx).not.toHaveBeenCalled();
 
-    repo.upsert.mockResolvedValue(row({ minVersion: '1.4.0' }));
+    repo.upsertTx.mockResolvedValue(row({ minVersion: '1.4.0' }));
     await service.update(9, 'ios', { minVersion: '1.4.0' });
-    expect(repo.upsert).toHaveBeenCalledWith('ios', { minVersion: '1.4.0' });
+    expect(repo.upsertTx).toHaveBeenCalledWith(
+      'ios',
+      { minVersion: '1.4.0' },
+      expect.any(Function),
+    );
   });
 
   it('update: 최신을 지우면 최소만 남아도 된다', async () => {
     repo.findByPlatform.mockResolvedValue(row());
-    repo.upsert.mockResolvedValue(row({ latestVersion: null }));
+    repo.upsertTx.mockResolvedValue(row({ latestVersion: null }));
     await service.update(9, 'ios', {
       latestVersion: null,
       minVersion: '2.0.0',
     });
-    expect(repo.upsert).toHaveBeenCalledWith('ios', {
-      latestVersion: null,
-      minVersion: '2.0.0',
-    });
+    expect(repo.upsertTx).toHaveBeenCalledWith(
+      'ios',
+      { latestVersion: null, minVersion: '2.0.0' },
+      expect.any(Function),
+    );
   });
 });

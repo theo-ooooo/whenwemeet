@@ -5,7 +5,8 @@ import type {
   ReportStatus,
   ReportTargetType,
 } from '../generated/prisma/enums.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
+import { recordActionTx } from './admin-actions.repository.js';
 
 /**
  * (#536) 관리자 신고 탭 저장소 (D-289). 신고를 대상(종류, 번호)별로 묶어 읽고, 대상의 접수 중 신고를 한꺼번에 닫는다.
@@ -68,6 +69,35 @@ export interface CloseReportsInput {
   adminId: number;
   resolution: string | null;
   at: Date;
+}
+
+/**
+ * 대상의 접수 중 신고를 모두 닫고(처리 완료 또는 기각), 닫은 게 있으면 조치 기록 report_resolve / report_dismiss 한 줄. 닫은 수.
+ * 신고 탭에서 닫을 때와 팀, 일정을 숨기거나 지울 때가 같이 쓴다 (#536, D-289)
+ */
+export async function closeOpenReportsTx(
+  db: Db,
+  input: CloseReportsInput,
+): Promise<number> {
+  const { targetType, targetId, status, adminId, resolution } = input;
+  const { count } = await db.report.updateMany({
+    where: { targetType, targetId, status: 'open' },
+    data: {
+      status,
+      resolvedById: adminId,
+      resolvedAt: input.at,
+      resolution,
+    },
+  });
+  if (count > 0)
+    await recordActionTx(db, {
+      adminId,
+      action: status === 'resolved' ? 'report_resolve' : 'report_dismiss',
+      targetType,
+      targetId,
+      reason: resolution,
+    });
+  return count;
 }
 
 /** 대상 상세에 싣는 신고 수 상한 (최근 것부터) */
@@ -188,22 +218,9 @@ export class AdminReportsRepository {
     });
   }
 
-  /** 대상의 접수 중 신고를 모두 닫는다(처리 완료 또는 기각). 닫은 수 */
-  async closeOpen(input: CloseReportsInput): Promise<number> {
-    const { count } = await this.prisma.report.updateMany({
-      where: {
-        targetType: input.targetType,
-        targetId: input.targetId,
-        status: 'open',
-      },
-      data: {
-        status: input.status,
-        resolvedById: input.adminId,
-        resolvedAt: input.at,
-        resolution: input.resolution,
-      },
-    });
-    return count;
+  /** 신고 닫기와 조치 기록을 한 트랜잭션으로. 닫은 수 */
+  closeOpenTx(input: CloseReportsInput): Promise<number> {
+    return this.prisma.$transaction((tx) => closeOpenReportsTx(tx, input));
   }
 
   /** 접수 중 신고가 있는 대상 수 (탭 배지) */

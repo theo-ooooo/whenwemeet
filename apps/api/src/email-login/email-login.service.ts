@@ -282,12 +282,12 @@ export class EmailLoginService {
     const now = new Date();
     const hash = sha256hex(signupToken);
     const ticket = await this.challenges.findSignupTicket(hash, now);
-    if (!ticket || !(await this.challenges.consumeSignupTicket(hash, now)))
-      throw new ApiException('SIGNUP_TOKEN_INVALID');
+    if (!ticket) throw new ApiException('SIGNUP_TOKEN_INVALID');
 
     let userId: number;
     try {
-      const user = await this.users.createWithAccountTx(
+      const user = await this.users.createFromSignupTicketTx(
+        { hash, now },
         {
           provider: 'EMAIL',
           providerUserId: ticket.email,
@@ -301,6 +301,7 @@ export class EmailLoginService {
           publicCode: generatePublicCode(),
         },
       );
+      if (!user) throw new ApiException('SIGNUP_TOKEN_INVALID');
       userId = user.id;
     } catch (error) {
       // 같은 이메일이 다른 탭에서 먼저 가입했다 → 그 계정으로 로그인 (닉네임은 무시)
@@ -310,6 +311,9 @@ export class EmailLoginService {
         ticket.email,
       );
       if (existing === null) throw error;
+      // 가입이 되돌아가며 티켓도 살아났으니 여기서 쓴다 (한 번만 쓰는 규칙 유지)
+      if (!(await this.challenges.consumeSignupTicket(hash, now)))
+        throw new ApiException('SIGNUP_TOKEN_INVALID');
       userId = existing;
     }
     if (client === 'app') await this.users.markAppLogin(userId, now);

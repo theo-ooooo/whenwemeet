@@ -7,15 +7,11 @@ import {
   type AdminUserRow,
   UsersRepository,
 } from '../users/users.repository.js';
-import { AdminActionsRepository } from './admin-actions.repository.js';
 
 /** (#515) 관리자 화면의 사용자 목록과 역할 바꾸기 (D-285). 관리자 확인은 컨트롤러의 AdminGuard */
 @Injectable()
 export class AdminUsersService {
-  constructor(
-    private readonly users: UsersRepository,
-    private readonly actions: AdminActionsRepository,
-  ) {}
+  constructor(private readonly users: UsersRepository) {}
 
   /** GET /admin/users. 최근 가입 먼저, q 는 닉네임 부분 일치 */
   list(
@@ -35,15 +31,14 @@ export class AdminUsersService {
   ): Promise<AdminUserRow> {
     if (actorId === targetId)
       throw new ApiException('FORBIDDEN', '내 역할은 바꿀 수 없어요');
-    const row = await this.users.updateRole(targetId, role);
-    if (!row) throw new ApiException('NOT_FOUND', '사용자를 찾을 수 없어요');
-    await this.actions.record({
+    const row = await this.users.updateRoleTx(targetId, role, {
       adminId: actorId,
       action: 'user_role',
       targetType: 'user',
-      targetId: targetId,
+      targetId,
       reason: role,
     });
+    if (!row) throw new ApiException('NOT_FOUND', '사용자를 찾을 수 없어요');
     return row;
   }
 }

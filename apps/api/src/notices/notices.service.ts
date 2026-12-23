@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { AdminAccess } from '../admin/admin-access.js';
-import { AdminActionsRepository } from '../admin/admin-actions.repository.js';
 import { ApiException } from '../common/errors.js';
 import type { PageQuery } from '../common/page-query.js';
 import { PushScheduler } from '../push/push.scheduler.js';
@@ -91,7 +90,6 @@ export class NoticesService {
     private readonly notices: NoticesRepository,
     private readonly users: UsersRepository,
     private readonly access: AdminAccess,
-    private readonly actions: AdminActionsRepository,
     private readonly scheduler: PushScheduler,
   ) {}
 
@@ -188,7 +186,7 @@ export class NoticesService {
     now = new Date(),
   ): Promise<NoticeDetail> {
     if (dto.push && !dto.published) throw draftPush();
-    const row = await this.notices.create(
+    const row = await this.notices.createTx(
       {
         title: dto.title,
         body: dto.body,
@@ -200,13 +198,8 @@ export class NoticesService {
       },
       dto.push ? now : null,
     );
-    await this.actions.record({
-      adminId,
-      action: 'notice_create',
-      targetType: 'notice',
-      targetId: row.id,
-    });
-    if (dto.push) await this.afterPush(adminId, row.id);
+    // 틱을 바로 한 번 깨운다(합류와 같이, D-91). PUSH_ENABLED 가 꺼져 있으면 예약만 남는다
+    if (dto.push) this.scheduler.kick();
     return row;
   }
 
@@ -243,44 +236,21 @@ export class NoticesService {
     }
     let row: NoticeRow | null;
     try {
-      row = await this.notices.update(id, data, push ? now : null);
+      row = await this.notices.updateTx(adminId, id, data, push ? now : null);
     } catch (error) {
       if (error instanceof NoticeAlreadyPushedError)
         throw new ApiException('NOTICE_ALREADY_PUSHED');
       throw error;
     }
     if (!row) throw new ApiException('NOT_FOUND', NOT_FOUND_MESSAGE);
-    await this.actions.record({
-      adminId,
-      action: 'notice_update',
-      targetType: 'notice',
-      targetId: id,
-    });
-    if (push) await this.afterPush(adminId, id);
+    if (push) this.scheduler.kick();
     return row;
-  }
-
-  /** (#528) 푸시를 예약한 뒤: 조치 기록 notice_push, 틱을 바로 한 번 깨운다(합류와 같이, D-91). PUSH_ENABLED 가 꺼져 있으면 예약만 남는다 */
-  private async afterPush(adminId: number, noticeId: number): Promise<void> {
-    await this.actions.record({
-      adminId,
-      action: 'notice_push',
-      targetType: 'notice',
-      targetId: noticeId,
-    });
-    this.scheduler.kick();
   }
 
   /** DELETE /admin/notices/:id */
   async remove(adminId: number, id: number): Promise<{ ok: true }> {
-    if (!(await this.notices.remove(id)))
+    if (!(await this.notices.removeTx(adminId, id)))
       throw new ApiException('NOT_FOUND', NOT_FOUND_MESSAGE);
-    await this.actions.record({
-      adminId,
-      action: 'notice_delete',
-      targetType: 'notice',
-      targetId: id,
-    });
     return { ok: true };
   }
 }

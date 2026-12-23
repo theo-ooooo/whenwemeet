@@ -4,7 +4,7 @@ import type {
   EmailLoginVia,
   EmailSendStatus,
 } from '../generated/prisma/enums.js';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { type Db, PrismaService } from '../prisma/prisma.service.js';
 
 /** 메일 1통 = 1행 (이메일-로그인.md 2장, D-111). 토큰과 코드 원문은 받지 않는다 */
 export interface NewChallenge {
@@ -66,6 +66,19 @@ export interface WrongCodeResult {
 /** 살아 있는 메일: 쓰이지 않았고 무효가 아니고 만료 전 (2장) */
 function live(now: Date) {
   return { usedAt: null, invalidatedAt: null, expiresAt: { gt: now } };
+}
+
+/** 가입 티켓 1회 소비. 조건부 updateMany 로 해시를 비운다. count 1 인 요청만 이긴다 */
+export async function consumeSignupTicketTx(
+  db: Db,
+  signupTokenHash: string,
+  now: Date,
+): Promise<boolean> {
+  const { count } = await db.emailLoginChallenge.updateMany({
+    where: { signupTokenHash, signupExpiresAt: { gt: now } },
+    data: { signupTokenHash: null },
+  });
+  return count === 1;
 }
 
 /** (#245) 이메일 로그인 발송 기록 (EmailLoginChallenge) */
@@ -238,16 +251,9 @@ export class EmailLoginChallengesRepository {
     });
   }
 
-  /** 가입 티켓 1회 소비. 조건부 updateMany 로 해시를 비운다. count 1 인 요청만 이긴다 */
-  async consumeSignupTicket(
-    signupTokenHash: string,
-    now: Date,
-  ): Promise<boolean> {
-    const { count } = await this.prisma.emailLoginChallenge.updateMany({
-      where: { signupTokenHash, signupExpiresAt: { gt: now } },
-      data: { signupTokenHash: null },
-    });
-    return count === 1;
+  /** 가입 티켓만 소비. 계정을 새로 만들 때는 UsersRepository.createFromSignupTicketTx */
+  consumeSignupTicket(signupTokenHash: string, now: Date): Promise<boolean> {
+    return consumeSignupTicketTx(this.prisma, signupTokenHash, now);
   }
 
   private async countRecent(where: {
