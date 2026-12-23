@@ -57,6 +57,7 @@ describe('핵심 흐름 (e2e)', () => {
       'defaultReminders',
       'hasUnreadNotice',
       'id',
+      'inviteNudge',
       'isAdmin',
       'nickname',
       'profileImageUrl',

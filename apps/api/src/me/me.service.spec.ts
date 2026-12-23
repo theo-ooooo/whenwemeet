@@ -43,6 +43,7 @@ describe('MeService', () => {
     assistant.consent.mockReset();
     notices.hasUnread.mockReset().mockResolvedValue(false);
     users.findRole.mockResolvedValue('user');
+    users.findInviteNudgeFacts.mockResolvedValue(null);
     users.findDefaultReminders.mockResolvedValue({
       timed: 'NONE',
       allDay: 'NONE',
@@ -417,6 +418,7 @@ describe('MeService', () => {
         hasUnreadNotice: false,
         showLunar: false,
         defaultReminders: { timed: 'NONE', allDay: 'NONE' },
+        inviteNudge: 'NONE',
       });
       users.findStartCalendar.mockResolvedValueOnce({
         mode: 'GROUP',

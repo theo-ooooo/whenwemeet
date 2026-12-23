@@ -29,12 +29,12 @@ import { StartGuide } from "@/components/StartGuide";
 import { TogetherHint, togetherHintOf } from "@/components/TogetherHint";
 import { useToast } from "@/components/Toast";
 import { ConfirmDialog } from "@/components/ui";
-import { messageOf, useEvents, useMe } from "@/hooks";
+import { messageOf, useCloseInviteNudge, useEvents, useMe } from "@/hooks";
 import type { EventRouteTarget } from "@/lib/calendar-url";
 import { CALENDAR_PATH, newEventHref } from "@/lib/routes";
 import { anniversariesOn } from "@/lib/day-detail";
 import { addDays, dateKeyOf, kstToIso, monthGrid, parseKey, timeOf, todayKey, type DateKey } from "@/lib/date";
-import type { Event } from "@/lib/types";
+import type { Event, InviteNudge } from "@/lib/types";
 import { useLayout } from "@/lib/useLayout";
 import { PollHomeSection, PollSideLine } from "@/components/PollHomeSection";
 import { TodoHomeSection } from "@/components/TodoHomeSection";
@@ -71,8 +71,11 @@ export function CalendarScreen({ initialEvent = null }: Props) {
   const wide = layout !== "phone";
   const { groupId, group, groups, eventsChanged, restoredVersion } = useGroupContext();
   // (#562) 달력 칸 음력 표시 (내 정보 설정, D-297). 못 받았으면 끔
-  const showLunar = useMe().data?.showLunar === true;
-  const together = togetherHintOf(group, groups);
+  const meQ = useMe();
+  const showLunar = meQ.data?.showLunar === true;
+  // (#586) 권유할지(me.inviteNudge)를 알기 전에는 입구를 그리지 않는다 (닫은 사람에게 잠깐 보이지 않게)
+  const together = meQ.data || meQ.error ? togetherHintOf(group, groups, meQ.data?.inviteNudge) : null;
+  const closeNudge = useCloseInviteNudge();
   const today = todayKey();
   // 선택 날짜, 보는 달의 처음 값은 지금 주소에서 읽는다 (#81, useMonthNavigation)
   const searchParams = useSearchParams();
@@ -236,9 +239,21 @@ export function CalendarScreen({ initialEvent = null }: Props) {
     openDay(key);
   }
 
+  /** (#586) 초대 권유 닫기. 먼저 감추고, 저장하지 못하면 다시 보인다 */
+  async function onCloseNudge() {
+    const set = (inviteNudge: InviteNudge) => meQ.setData((prev) => prev && { ...prev, inviteNudge });
+    set("CLOSED");
+    const r = await closeNudge.mutate();
+    if (r.ok) return;
+    set("SHOW");
+    toast.show(messageOf(r.error, "닫지 못했어요. 다시 시도해 주세요"));
+  }
+
   function onQuickSaved(ev: Event) {
     toast.show("일정을 추가했어요");
     reload();
+    // (#586) 방금 일정으로 초대를 권할 때가 됐을 수 있다
+    if (meQ.data?.inviteNudge === "NONE") void meQ.refetch();
     // phone 은 일 상세로, 넓은 화면은 패널의 그날 목록으로 돌아간다 (그날 목록에 바로 보이게)
     if (dayView || wide) {
       back();
@@ -342,7 +357,7 @@ export function CalendarScreen({ initialEvent = null }: Props) {
           {/* (#621) 앱 알림이 꺼진 기기에만 */}
           <PushOffRow />
           {group?.type === "TEAM" && <StartGuide groupId={group.id} />}
-          {together && <TogetherHint hint={together} />}
+          {together && <TogetherHint hint={together} onCloseNudge={() => void onCloseNudge()} />}
         </div>
         {/* 폰: 진행 중 약속 투표가 있으면 달력 위에 한 줄 카드 (가장 급한 투표 + 나머지 수). 넓은 화면은 사이드바가 같은 줄을 둔다 */}
         <PollSideLine

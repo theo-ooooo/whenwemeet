@@ -347,6 +347,9 @@ export type News = { items: NewsEntry[]; lastSeenAt: string | null };
 export type StartCalendarMode = "LAST" | "PERSONAL" | "GROUP";
 export type StartCalendar = { mode: StartCalendarMode; groupId: number | null };
 
+/** (#586) 초대 권유. NONE 권할 때가 아님, SHOW 권한다, CLOSED 닫은 지 30일 안 */
+export type InviteNudge = "NONE" | "SHOW" | "CLOSED";
+
 export type Me = {
   id: number;
   nickname: string;
@@ -360,6 +363,8 @@ export type Me = {
   showLunar?: boolean;
   /** (#620) 새 일정 기본 알림 (D-304). 옛 API 는 없음 */
   defaultReminders?: ReminderDefaults;
+  /** (#586) 달력 위 초대 권유 (D-306). GET /me 에만, 옛 API 는 없음 = NONE */
+  inviteNudge?: InviteNudge;
   /** (#450) AI 비서. GET /me 에만 있다. 옛 API 는 없음 = 버튼을 그리지 않는다 */
   assistant?: AssistantMeta;
   /** (#515) 역할과 관리자 여부, 안 본 공지가 있는지. GET /me 에만 있다 (D-285) */
