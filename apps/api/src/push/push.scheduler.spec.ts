@@ -14,7 +14,10 @@ describe('PushScheduler 실패 보고', () => {
   /** 틱 하나를 깨우고 끝날 때까지 기다린다 */
   async function run(outcome: 'fail' | 'ok' | 'no-lease'): Promise<void> {
     if (outcome === 'fail') acquireLease.mockRejectedValueOnce(down);
-    else acquireLease.mockResolvedValueOnce(outcome === 'ok' ? { cursor: null, dailyDoneOn: '9999-12-31' } : null);
+    else
+      acquireLease.mockResolvedValueOnce(
+        outcome === 'ok' ? { cursor: null, dailyDoneOn: '9999-12-31' } : null,
+      );
     scheduler.kick();
     await new Promise((resolve) => setImmediate(resolve));
   }
@@ -22,7 +25,9 @@ describe('PushScheduler 실패 보고', () => {
   beforeEach(() => {
     reportError.mockReset();
     acquireLease.mockReset();
-    logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    logged = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
     const none = { plan: () => Promise.resolve([]) };
     const zero = { plan: () => Promise.resolve(0) };
     scheduler = new PushScheduler(
@@ -40,7 +45,8 @@ describe('PushScheduler 실패 보고', () => {
       none as never,
       zero as never,
       {
-        expandDue: () => Promise.resolve({ dispatched: 0, cancelled: 0, skipped: 0 }),
+        expandDue: () =>
+          Promise.resolve({ dispatched: 0, cancelled: 0, skipped: 0 }),
         sendQueued: () => Promise.resolve({ sent: 0, failed: {}, requeued: 0 }),
         checkReceipts: () => Promise.resolve(0),
       } as never,
@@ -52,7 +58,8 @@ describe('PushScheduler 실패 보고', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('두 번 실패하고 복구되면 보내지 않고, 셈은 처음부터 다시 한다', async () => {
-    for (const o of ['fail', 'fail', 'ok', 'fail', 'fail'] as const) await run(o);
+    for (const o of ['fail', 'fail', 'ok', 'fail', 'fail'] as const)
+      await run(o);
     expect(acquireLease).toHaveBeenCalledTimes(5);
     expect(logged).toHaveBeenCalledTimes(4);
     expect(reportError).not.toHaveBeenCalled();
