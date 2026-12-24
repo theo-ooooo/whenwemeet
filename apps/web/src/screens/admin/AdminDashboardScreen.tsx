@@ -1,6 +1,7 @@
 "use client";
 // (#537) 관리자 대시보드 (D-290). 관리자 첫 탭(/admin). 기간 7일 | 30일 (주소 ?range=30)
 //   위: 숫자 칸(전체 사용자, 기간 가입, 기간 활동, 팀, 개인 달력, 일정, 공지, 신고 대기, 볼까 메시지)
+//   그 아래: (#585) 초대 깔때기 표 (D-307)
 //   아래: 날짜별 막대(가입, 활동, 볼까)와 쓰는 곳 막대. 차트 라이브러리 없이 CSS 막대 (한 계열이라 범례 없음, 제목이 이름)
 //   막대마다 마우스를 올리면 날짜와 값(title), 화면 읽기 프로그램은 표(sr-only)로 읽는다
 import Link from "next/link";
@@ -9,7 +10,17 @@ import { AdminTitle } from "@/components/admin/AdminShell";
 import { ErrorState, Segmented, Skeleton } from "@/components/ui";
 import { messageOf, useAdminStats } from "@/hooks";
 import { adminDateTime } from "@/lib/admin";
-import { barRatios, platformRows, showAxisLabel, statNumber, statsDayLabel, statsRangeOf } from "@/lib/admin-stats";
+import {
+  barRatios,
+  FUNNEL_SOURCE_LABEL,
+  funnelRows,
+  funnelSinceNote,
+  platformRows,
+  showAxisLabel,
+  statNumber,
+  statsDayLabel,
+  statsRangeOf,
+} from "@/lib/admin-stats";
 import type { AdminStats, AdminStatsDay, AdminStatsRange } from "@/lib/types";
 
 const RANGE_OPTIONS: { value: "7" | "30"; label: string }[] = [
@@ -78,6 +89,7 @@ function Dashboard({ s }: { s: AdminStats }) {
         <Tile label={`볼까 메시지 (${days})`} value={t.assistantMessagesInRange} />
         <Tile label="신고 대기" value={t.openReports} href="/admin/reports" warn={t.openReports > 0} />
       </section>
+      <Funnel s={s} />
       <div className="grid gap-3 lg:grid-cols-2">
         <DayBars title="가입자" unit="명" days={s.days} pick={(d) => d.signups} />
         <DayBars
@@ -185,6 +197,52 @@ function DayBars({
                 {unit}
                 {sub ? ` (${sub(d)})` : ""}
               </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+/** (#585) 초대 깔때기: 곳(열)마다 열람에서 일정까지(행)의 수와 앞 단계 대비 % (D-307) */
+function Funnel({ s }: { s: AdminStats }) {
+  const { countedSince, sources } = s.funnel;
+  const since = funnelSinceNote(countedSince, s.from);
+  return (
+    <section className="rounded-xl bg-paper px-4 py-3">
+      <h2 id="admin-funnel-title" className="text-[15px] font-bold">
+        초대 깔때기
+      </h2>
+      <p className="t-sub mt-0.5">
+        열람은 로그인 전 화면을 연 횟수예요(사람 수 아님). 작은 %는 바로 앞 단계 대비예요. 소개 페이지 가입에는 앱에서 바로 가입한 사람도 포함해요
+      </p>
+      {since && <p className="t-sub mt-0.5 font-semibold">{since}</p>}
+      <table aria-labelledby="admin-funnel-title" className="mt-2 w-full table-fixed">
+        <thead>
+          <tr className="border-b border-line">
+            <th scope="col" className="w-[31%] py-1.5">
+              <span className="sr-only">단계</span>
+            </th>
+            {sources.map((c) => (
+              <th key={c.source} scope="col" className="break-keep py-1.5 text-right text-[12px] font-semibold leading-4 text-ink-2">
+                {FUNNEL_SOURCE_LABEL[c.source]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {funnelRows(sources).map((r) => (
+            <tr key={r.key} className="border-b border-line last:border-b-0">
+              <th scope="row" className="break-keep py-2 pr-1 text-left text-[13px] font-semibold leading-4">
+                {r.label}
+              </th>
+              {r.cells.map((cell, i) => (
+                <td key={sources[i].source} className="py-2 text-right align-top tabular-nums">
+                  <span className="block text-[15px] font-bold leading-5">{cell.count === null ? "-" : statNumber(cell.count)}</span>
+                  {cell.percent !== null && <span className="block text-[11px] leading-4 text-ink-2">{cell.percent}%</span>}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

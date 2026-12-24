@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { Symbol } from "@/components/Logo";
+import { FunnelProbe } from "@/components/FunnelProbe";
 import { JoinLoginActions } from "@/components/JoinLoginActions";
 import { OpenInApp } from "@/components/OpenInApp";
 import { Button } from "@/components/ui";
@@ -138,7 +139,9 @@ export default async function EventSharePage({
             {loggedIn ? (
               <EventShareJoinButton token={token} auto={autoJoin} />
             ) : (
-              <JoinLoginActions next={eventShareAutoNext(token)} appleEnabled={appleEnabled} appGuess={appUa !== null} emailEnabled={webEmailEnabled()} />
+              <FunnelProbe source="EVENT_SHARE" loginSelector="a, button">
+                <JoinLoginActions next={eventShareAutoNext(token)} appleEnabled={appleEnabled} appGuess={appUa !== null} emailEnabled={webEmailEnabled()} />
+              </FunnelProbe>
             )}
             <OpenInApp plan={appOpen} />
           </div>

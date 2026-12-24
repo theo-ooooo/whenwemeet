@@ -1,5 +1,5 @@
 // (#537) 관리자 대시보드 표기 (D-290). 단위 테스트 대상이라 React 를 import 하지 않는다
-import type { AdminStats, AdminStatsRange } from "./types";
+import type { AdminFunnelSource, AdminStats, AdminStatsRange, FunnelSource } from "./types";
 
 /** URL `?range=` (기본 7) */
 export function statsRangeOf(raw: string | null): AdminStatsRange {
@@ -37,6 +37,35 @@ export function platformRows(stats: Pick<AdminStats, "platforms" | "totals">): {
     { key: "web", label: "웹", count: p.web, percent: pct(p.web) },
     { key: "unknown", label: "앱 (기종 모름)", count: p.unknown, percent: pct(p.unknown) },
   ];
+}
+
+/** (#585) 초대 깔때기 열 이름 */
+export const FUNNEL_SOURCE_LABEL: Record<FunnelSource, string> = { INVITE: "초대 링크", EVENT_SHARE: "일정 공유", WELCOME: "소개 페이지" };
+
+/** count 가 null 이면 해당 없는 칸, percent 가 null 이면 비율 숨김 */
+export type FunnelCell = { count: number | null; percent: number | null };
+
+/** 앞 단계 대비 정수 %. 분모가 없거나 0 이면 null */
+export function funnelPercent(part: number, whole: number | null): number | null {
+  return whole ? Math.round((part / whole) * 100) : null;
+}
+
+/** 행마다 곳별 칸. 팀 합류는 기존 사용자도 들어 비율이 없고, 일정은 합류 대비(합류가 없는 소개 페이지는 가입 대비) */
+export function funnelRows(sources: readonly AdminFunnelSource[]): { key: string; label: string; cells: FunnelCell[] }[] {
+  const row = (key: string, label: string, cell: (s: AdminFunnelSource) => FunnelCell) => ({ key, label, cells: sources.map(cell) });
+  return [
+    row("views", "열람", (s) => ({ count: s.views, percent: null })),
+    row("logins", "로그인 누름", (s) => ({ count: s.logins, percent: funnelPercent(s.logins, s.views) })),
+    row("signups", "새로 가입", (s) => ({ count: s.signups, percent: funnelPercent(s.signups, s.logins) })),
+    row("joins", "팀 합류", (s) => ({ count: s.joins, percent: null })),
+    row("activated", "7일 안 일정 추가", (s) => ({ count: s.activated, percent: funnelPercent(s.activated, s.joins ?? s.signups) })),
+  ];
+}
+
+/** 열람, 로그인 누름을 기간 도중부터 셌거나 아직 없으면 알리는 문구. 기간 전체를 셌으면 null. from 은 기간 첫날 */
+export function funnelSinceNote(countedSince: string | null, from: string): string | null {
+  if (countedSince === null) return "아직 센 열람이 없어요";
+  return countedSince > from ? `열람과 로그인은 ${statsDayLabel(countedSince)} 부터 셌어요` : null;
 }
 
 /** 숫자 천 단위 쉼표 */

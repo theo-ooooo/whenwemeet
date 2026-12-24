@@ -584,6 +584,19 @@ export type AdminReportTarget = {
 /** (#537) 관리자 대시보드 (api.md 2.19, D-290) */
 export type AdminStatsRange = 7 | 30;
 export type AdminStatsDay = { day: string; signups: number; activeUsers: number; assistantMessages: number; assistantUsers: number };
+/** (#585) 초대 깔때기에서 센 곳과 단계 (api.md 2.20, D-307) */
+export type FunnelSource = "INVITE" | "EVENT_SHARE" | "WELCOME";
+export type FunnelStep = "VIEW" | "LOGIN";
+export type AdminFunnelSource = {
+  source: FunnelSource;
+  views: number;
+  logins: number;
+  signups: number;
+  /** 소개 페이지는 null */
+  joins: number | null;
+  activated: number;
+};
+
 export type AdminStats = {
   range: AdminStatsRange;
   from: string;
@@ -602,6 +615,7 @@ export type AdminStats = {
     assistantMessagesInRange: number;
   };
   platforms: { ios: number; android: number; web: number; unknown: number };
+  funnel: { countedSince: string | null; sources: AdminFunnelSource[] };
 };
 
 export type InvitePreview = {
