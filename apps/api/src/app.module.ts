@@ -14,6 +14,7 @@ import { EventSharesModule } from './event-shares/event-shares.module.js';
 import { EventsModule } from './events/events.module.js';
 import { FileUrlModule } from './files/file-url.module.js';
 import { FreeSlotsModule } from './free-slots/free-slots.module.js';
+import { FunnelModule } from './funnel/funnel.module.js';
 import { GroupsModule } from './groups/groups.module.js';
 import { EventResponsesModule } from './event-responses/event-responses.module.js';
 import { ImportsModule } from './imports/imports.module.js';
@@ -60,6 +61,8 @@ import { UserClientsModule } from './user-clients/user-clients.module.js';
     UserClientsModule,
     // (#539) 앱 업데이트 안내
     AppReleasesModule,
+    // (#585) 초대 깔때기
+    FunnelModule,
   ],
   controllers: [HealthController],
   providers: [

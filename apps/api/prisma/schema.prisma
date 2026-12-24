@@ -1370,3 +1370,28 @@ model PollParticipant {
   @@id([pollId, userId])
   @@index([userId])
 }
+
+/// (#585) 초대 깔때기에서 센 곳 (D-307). 초대 링크, 일정 공유 링크, 소개 페이지
+enum FunnelSource {
+  INVITE
+  EVENT_SHARE
+  WELCOME
+}
+
+/// (#585) 로그인 전 화면에서 센 것. 열람, 로그인 버튼 누름
+enum FunnelStep {
+  VIEW
+  LOGIN
+}
+
+/// (#585) 로그인 전 열람, 로그인 누름의 하루 합계 (D-307). 날짜 + 곳 + 단계당 한 행.
+/// 누가 열었는지는 저장하지 않는다 (사용자, 쿠키, IP 없음)
+model FunnelDaily {
+  /// KST 달력 날짜
+  day    DateTime     @db.Date
+  source FunnelSource
+  step   FunnelStep
+  count  Int          @default(0)
+
+  @@id([day, source, step])
+}

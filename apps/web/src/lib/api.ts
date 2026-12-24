@@ -42,6 +42,8 @@ export async function api<T>(
     outageRedirect?: boolean;
     /** (#544) false 면 401 이어도 로그인 화면으로 보내지 않고 오류만 던진다. 공개 화면의 뒤편 기록(공지 읽음) 전용 */
     authRedirect?: boolean;
+    /** (#585) 화면을 떠난 뒤에도 요청을 끝낸다. 로그인 버튼 누름 세기처럼 바로 이동하는 자리 전용 */
+    keepalive?: boolean;
   } = {},
 ): Promise<T> {
   let res: Response;
@@ -54,6 +56,7 @@ export async function api<T>(
       body: init.form ?? (sendsJson ? JSON.stringify(allDayToApi(init.body)) : undefined),
       signal: init.signal,
       cache: "no-store",
+      keepalive: init.keepalive,
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;

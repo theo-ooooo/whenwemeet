@@ -91,6 +91,7 @@ API 프로세스 메모리의 고정 창(fixed window) 카운터. API 는 한 �
 | 일정 가져오기 `POST /groups/:id/imports` (#279) | 사용자 | 10 / 1시간 |
 | AI 비서 `POST /groups/:id/assistant/messages` (#450) | 사용자 | 10 / 1분 (하루 30번은 DB 로 따로 센다, 2.15) |
 | 신고하기 `POST /reports` (#536) | 사용자 | 10 / 24시간 (접수 중 같은 대상의 다시 신고도 센다, 2.18) |
+| 로그인 전 화면 세기 `POST /funnel` (#585) | IP | 60 / 1분 |
 | 그 밖의 모든 요청 (위 경로도 함께 센다) | 로그인(유효한 JWT)이면 사용자, 아니면 IP | 사용자 300 / 1분, IP 600 / 1분 |
 
 - 제외: `GET /health` (배포 healthcheck, 점검 화면). 푸시 스케줄러는 HTTP 가 아니라 대상 아님. 이메일 엔드포인트는 자체 제한(EMAIL_RATE_LIMITED)을 그대로 두고 기본 한도만 함께 센다
@@ -960,12 +961,34 @@ AdminReportTarget = { targetType, targetId, openCount, reports: AdminReport[] /*
 AdminStats = { range: 7 | 30, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' /* KST, to = 오늘 */, generatedAt,
                days: { day, signups, activeUsers, assistantMessages, assistantUsers }[] /* 오래된 날 먼저, range 개, 빈 날 0 */,
                totals: { users, teams /* TEAM */, personalCalendars, events, notices /* 게시된 것 */, openReports, activeUsers /* 기간 */, signupsInRange, assistantMessagesInRange },
-               platforms: { ios, android, web, unknown } }
+               platforms: { ios, android, web, unknown },
+               funnel: { countedSince: 'YYYY-MM-DD' | null /* FunnelDaily 의 가장 이른 날 */,
+                         sources: { source: 'INVITE' | 'EVENT_SHARE' | 'WELCOME', views, logins, signups, joins: number | null, activated }[] /* 늘 이 순서 3줄, 없으면 0 */ } }
 ```
 
 - 날짜는 KST 달력 날짜. `signups` = 그날 가입, `activeUsers` = `UserClient.lastSeenAt` 이 그날인 서로 다른 사람(기종마다 마지막 접속만 남으므로 "그날이 마지막 접속인 사람", 지난 날일수록 적다), 볼까는 `AssistantUsage` 의 그날 합계와 행 수
 - `platforms` 는 관리자 사용자 목록의 쓰는 곳 규칙(2.16 #532)과 같다. 한 사람이 여러 기종이면 각각 센다. `unknown` = 기록 없이 앱 로그인 기록만 있는 사람
 - 지표마다 쿼리 하나, 결과는 기간별로 인스턴스 메모리에 60초 (`generatedAt` 으로 확인)
+
+**초대 깔때기 `funnel` (#585, D-307)**
+
+- `views`, `logins`: `FunnelDaily` 의 기간 합(2.20). 횟수이고 사람 수가 아니다
+- 링크 합류: `GroupActivity` 의 `MEMBER_JOINED`(actorId 있음, 기간 첫날 KST 자정부터). `payload.via = 'EVENT_SHARE'` 면 `EVENT_SHARE`, 아니면 `INVITE`. 같은 사람의 같은 팀 합류는 기간 안 첫 번째 하나
+  - `joins` = 그 수(기존 사용자 포함), `signups` = 그중 합류 전 24시간 안에 가입한 서로 다른 사람, `activated` = 합류 뒤 7일 안에 그 사람이 그 팀에 일정을 추가한(`EventLog` `CREATED`) 합류 수
+- `WELCOME`: `joins` 는 null. `signups` = 기간 안 가입자 중 가입 뒤 24시간 안에 `MEMBER_JOINED` 가 없는 사람(앱에서 바로 가입한 사람 포함), `activated` = 그중 가입 뒤 7일 안에 어느 달력에든(개인 달력 포함) 일정을 추가한 사람
+- ICS 가져오기는 `EventLog` 를 남기지 않아 일정 추가로 세지 않는다. 탈퇴한 사람, 삭제된 팀의 기록은 빠진다
+- 최근 7일 안의 합류, 가입은 아직 7일이 지나지 않아 `activated` 가 더 늘 수 있다
+
+### 2.20 로그인 전 화면 세기 (#585, D-307)
+
+| 메서드 | 경로 | 인증 | 요청 | 응답 |
+|--------|------|------|------|------|
+| POST | `/funnel` | 선택 | `{ source: 'INVITE' \| 'EVENT_SHARE' \| 'WELCOME', step: 'VIEW' \| 'LOGIN' }` (그 밖 400) | 200 `{ data: { ok: true } }` |
+
+- 유효한 세션의 요청은 세지 않고 200 (열람과 로그인 누름은 "로그인 전" 만)
+- `FunnelDaily (day, source, step)` 의 `count` 를 한 문장(`INSERT ... ON DUPLICATE KEY UPDATE`)으로 1 올린다. `day` 는 KST. 사용자, 쿠키, IP 는 저장하지 않는다
+- 요청 제한 `funnel`: IP 당 1분 60번 (1장 표)
+- 웹은 브라우저에서만 센다(링크 미리보기 봇과 prefetch 제외). `/join/<코드>`, `/join/e/<토큰>` 은 비로그인 로그인 버튼이 보일 때 열람 한 번, 그 버튼을 처음 누를 때 로그인 한 번. `/welcome` 은 열람 한 번, `/login` 링크를 처음 누를 때 로그인 한 번. 프록시(`/api/[...path]`)는 비로그인 `POST /funnel` 을 통과시킨다
 
 ## 3. 기획 기능 → API 추적
 
@@ -1002,6 +1025,7 @@ AdminStats = { range: 7 | 30, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' /* KST, to = 
 | 약속 투표 (#189) | 2.13 전부, 알림 설정 `poll` |
 | 신고하기 (#536) | `POST /reports`, 관리자 신고 탭 2.18 |
 | 관리자 대시보드 (#537) | `GET /admin/stats` (2.19) |
+| 초대 깔때기 (#585) | `POST /funnel` (2.20), `GET /admin/stats` 의 `funnel` (2.19) |
 | 공지사항, 새 공지 점 (#515) | `GET /notices`, `GET /notices/:id`, `POST /notices/seen`, `GET /me` 의 `hasUnreadNotice` |
 | 중요 공지 팝업, 달력 위 새 공지 띠 (#538) | `GET /notices/attention`, `POST /notices/:id/dismiss`, 관리자 공지의 `popup` |
 | 앱 업데이트 안내 (#539) | `GET /app/version`, `GET /admin/app-releases`, `PUT /admin/app-releases/:platform` (2.17) |
