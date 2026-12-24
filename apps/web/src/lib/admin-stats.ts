@@ -50,13 +50,23 @@ export function funnelPercent(part: number, whole: number | null): number | null
   return whole ? Math.round((part / whole) * 100) : null;
 }
 
-/** 행마다 곳별 칸. 팀 합류는 기존 사용자도 들어 비율이 없고, 일정은 합류 대비(합류가 없는 소개 페이지는 가입 대비) */
-export function funnelRows(sources: readonly AdminFunnelSource[]): { key: string; label: string; cells: FunnelCell[] }[] {
+/** 열람, 로그인 누름을 기간 첫날부터 다 셌는지. 아니면 가입(기간 전체)과 견줄 수 없다 */
+function countedWholeRange(countedSince: string | null, from: string): boolean {
+  return countedSince !== null && countedSince <= from;
+}
+
+/**
+ * 행마다 곳별 칸. 분모와 분자가 같은 사람들을 셀 때만 비율을 준다:
+ * 팀 합류에는 기존 사용자가, 소개 페이지 가입에는 앱에서 바로 가입한 사람이 들어 비율이 없다. 가입은 로그인 누름을 기간 전체로 셌을 때만.
+ * 일정은 합류 대비(합류가 없는 소개 페이지는 가입 대비)
+ */
+export function funnelRows({ countedSince, sources }: AdminStats["funnel"], from: string): { key: string; label: string; cells: FunnelCell[] }[] {
+  const whole = countedWholeRange(countedSince, from);
   const row = (key: string, label: string, cell: (s: AdminFunnelSource) => FunnelCell) => ({ key, label, cells: sources.map(cell) });
   return [
     row("views", "열람", (s) => ({ count: s.views, percent: null })),
     row("logins", "로그인 누름", (s) => ({ count: s.logins, percent: funnelPercent(s.logins, s.views) })),
-    row("signups", "새로 가입", (s) => ({ count: s.signups, percent: funnelPercent(s.signups, s.logins) })),
+    row("signups", "새로 가입", (s) => ({ count: s.signups, percent: whole && s.joins !== null ? funnelPercent(s.signups, s.logins) : null })),
     row("joins", "팀 합류", (s) => ({ count: s.joins, percent: null })),
     row("activated", "7일 안 일정 추가", (s) => ({ count: s.activated, percent: funnelPercent(s.activated, s.joins ?? s.signups) })),
   ];
@@ -65,7 +75,7 @@ export function funnelRows(sources: readonly AdminFunnelSource[]): { key: string
 /** 열람, 로그인 누름을 기간 도중부터 셌거나 아직 없으면 알리는 문구. 기간 전체를 셌으면 null. from 은 기간 첫날 */
 export function funnelSinceNote(countedSince: string | null, from: string): string | null {
   if (countedSince === null) return "아직 센 열람이 없어요";
-  return countedSince > from ? `열람과 로그인은 ${statsDayLabel(countedSince)} 부터 셌어요` : null;
+  return !countedWholeRange(countedSince, from) ? `열람과 로그인은 ${statsDayLabel(countedSince)} 부터 셌어요` : null;
 }
 
 /** 숫자 천 단위 쉼표 */

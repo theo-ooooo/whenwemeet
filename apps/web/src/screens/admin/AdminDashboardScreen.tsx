@@ -215,7 +215,7 @@ function Funnel({ s }: { s: AdminStats }) {
         초대 깔때기
       </h2>
       <p className="t-sub mt-0.5">
-        열람은 로그인 전 화면을 연 횟수예요(사람 수 아님). 작은 %는 바로 앞 단계 대비예요. 소개 페이지 가입에는 앱에서 바로 가입한 사람도 포함해요
+        열람은 로그인 전 화면을 연 횟수예요(사람 수 아님). 작은 %는 앞 단계 대비예요. 소개 페이지 가입에는 앱에서 바로 가입한 사람도 포함해요
       </p>
       {since && <p className="t-sub mt-0.5 font-semibold">{since}</p>}
       <table aria-labelledby="admin-funnel-title" className="mt-2 w-full table-fixed">
@@ -232,7 +232,7 @@ function Funnel({ s }: { s: AdminStats }) {
           </tr>
         </thead>
         <tbody>
-          {funnelRows(sources).map((r) => (
+          {funnelRows(s.funnel, s.from).map((r) => (
             <tr key={r.key} className="border-b border-line last:border-b-0">
               <th scope="row" className="break-keep py-2 pr-1 text-left text-[13px] font-semibold leading-4">
                 {r.label}
