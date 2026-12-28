@@ -9,6 +9,7 @@ import {
   eventSharePreviewPath,
   eventShareRepeatLabel,
   eventShareSaveNext,
+  eventShareSaveNote,
   eventShareText,
   eventShareTimeLabel,
   isShareEnded,
@@ -61,6 +62,11 @@ describe("토큰, 경로, 착지", () => {
   it("자동 합류 next 는 로그인 next 검사를 통과한다", () => {
     expect(eventShareAutoNext(TOKEN)).toBe(`/join/e/${TOKEN}?auto=1`);
     expect(safeNext(eventShareAutoNext(TOKEN))).toBe(eventShareAutoNext(TOKEN));
+  });
+
+  it("(#587) 담기 안내: 반복 일정이면 회차 하나만 담긴다고 알린다", () => {
+    expect(eventShareSaveNote("WEEKLY")).toContain("이 날짜 일정 하나만");
+    expect(eventShareSaveNote(null)).not.toContain("하나만");
   });
 
   it("(#587) 담기 next 는 합류 next 와 구분되고 로그인 next 검사를 통과한다", () => {

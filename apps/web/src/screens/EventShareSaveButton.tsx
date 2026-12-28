@@ -11,9 +11,17 @@ import { rememberGroup } from "@/lib/group-cookie";
 import type { EventShareSaved, EventShareSaveResult } from "@/lib/types";
 import { clearAutoMark } from "./clearAutoMark";
 
-export const SAVE_NOTE = "제목과 시각만 담겨요. 원본과 따로 저장돼서 바뀌어도 따라가지 않아요";
-
-export function EventShareSaveButton({ token, auto = false, saved = null }: { token: string; auto?: boolean; saved?: EventShareSaved | null }) {
+export function EventShareSaveButton({
+  token,
+  note,
+  auto = false,
+  saved = null,
+}: {
+  token: string;
+  note: string;
+  auto?: boolean;
+  saved?: EventShareSaved | null;
+}) {
   const { mutate, isPending, error: failure } = useSaveEventShare();
   const [result, setResult] = useState<EventShareSaveResult | null>(null);
   const [autoRunning, setAutoRunning] = useState(auto);
@@ -65,7 +73,7 @@ export function EventShareSaveButton({ token, auto = false, saved = null }: { to
       <Button variant="outline" size="xl" full loading={loading} onClick={save}>
         {autoRunning && loading ? "담는 중…" : "내 달력에만 담기"}
       </Button>
-      <p className="mt-2 break-keep text-center text-balance text-[12px] leading-4 text-ink-2">{SAVE_NOTE}</p>
+      <p className="mt-2 break-keep text-center text-balance text-[12px] leading-4 text-ink-2">{note}</p>
     </div>
   );
 }

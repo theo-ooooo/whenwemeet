@@ -47,6 +47,11 @@ export function eventShareAutoMode(auto: string | string[] | undefined): "join" 
   return auto === "1" ? "join" : auto === SAVE_AUTO_VALUE ? "save" : null;
 }
 
+/** (#587) 담기 안내. 반복 일정은 보이는 회차 하나만 담긴다 (D-309) */
+export function eventShareSaveNote(repeat: Repeat | null): string {
+  return `${repeat ? "이 날짜 일정 하나만, " : ""}제목과 시각만 담겨요. 원본과 따로 저장돼서 바뀌어도 따라가지 않아요`;
+}
+
 type EventTime = { startsAt: string; endsAt: string; allDay: boolean };
 
 const dayLabel = (key: DateKey) => {

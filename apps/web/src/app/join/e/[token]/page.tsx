@@ -22,6 +22,7 @@ import {
   eventSharePreviewPath,
   eventShareRepeatLabel,
   eventShareSaveNext,
+  eventShareSaveNote,
   eventShareTimeLabel,
   parseEventShareToken,
   SAVE_FOR_PARAM,
@@ -33,7 +34,7 @@ import { isFreshSession } from "@/lib/session";
 import { eventShareOgImage, SITE_NAME } from "@/lib/site";
 import type { EventSharePreview } from "@/lib/types";
 import { EventShareJoinButton } from "@/screens/EventShareJoinButton";
-import { EventShareSaveButton, SAVE_NOTE } from "@/screens/EventShareSaveButton";
+import { EventShareSaveButton } from "@/screens/EventShareSaveButton";
 
 export const dynamic = "force-dynamic";
 
@@ -146,11 +147,17 @@ export default async function EventSharePage({
             {clampTeamName(data.groupName)} 팀, 멤버 {data.memberCount}명
           </p>
           <p className="mt-4 text-[15px] leading-[22px] text-soft">{forSave ? "로그인하면 바로 내 달력에 담겨요" : "합류하면 이 팀의 모든 일정을 함께 봐요"}</p>
+          {forSave && <p className="mt-1 break-keep text-[13px] leading-5 text-ink-2">{eventShareSaveNote(data.event.repeat)}</p>}
           <div className="mt-8">
             {loggedIn ? (
               <>
                 <EventShareJoinButton token={token} auto={auto === "join"} />
-                <EventShareSaveButton token={token} auto={auto === "save"} saved={data.viewer.member ? null : data.viewer.saved} />
+                <EventShareSaveButton
+                  token={token}
+                  note={eventShareSaveNote(data.event.repeat)}
+                  auto={auto === "save"}
+                  saved={data.viewer.member ? null : data.viewer.saved}
+                />
               </>
             ) : (
               <>
@@ -172,7 +179,6 @@ export default async function EventSharePage({
                 >
                   {forSave ? "팀에 합류하기" : "팀에 들어가지 않고 내 달력에만 담기"}
                 </Link>
-                {forSave && <p className="break-keep text-center text-balance text-[12px] leading-4 text-ink-2">{SAVE_NOTE}</p>}
               </>
             )}
             <OpenInApp plan={appOpen} />
