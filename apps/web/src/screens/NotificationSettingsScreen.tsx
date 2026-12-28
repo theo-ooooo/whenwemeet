@@ -1,24 +1,26 @@
 "use client";
 // (#188) 내 정보 > 알림 (푸시-알림.md 8장, 7-1).
 //   맨 위 "이 기기": 푸시 지원 앱이면 권한 상태(받는 중 + [설정 열기] / 등록하지 못함 + [다시 시도] / [알림 받기] / 꺼져 있어요 + [설정 열기]), 웹과 1.0.x 앱은 안내 한 줄
-//   토글 6개: 계정 단위라 다른 기기에도 적용. 누르면 바로 저장, 실패하면 되돌리고 토스트
+//   받을 알림 토글: 계정 단위라 다른 기기에도 적용. 누르면 바로 저장, 실패하면 되돌리고 토스트
+//   (#588) "오늘 일정"(기본 끔). 켜면 바로 아래 "받는 시각" 줄 (D-311)
 //   (#277) "주간 요약"(기본 켬), "다 같이 비는 시간"(조용한 팀 깨우기, 기본 끔 D-204)
 //   (#528) 맨 아래 "공지"(기본 켬, D-287). 팀과 무관한 운영 공지라 팀 설정의 "이 팀 알림 받기" 와 상관없다
 //   (#620) "새 일정 기본 알림": 이 기기 줄 아래 (DefaultReminderGroup)
 //   (#378) 팀 화면 뼈대(AppShell) 안이라 다른 화면과 같은 앱 머리줄이 있다. 머리줄 "‹ 알림", 토글은 설정 줄(ToggleRow) + 설명 한 줄.
 //   "알림은 앱에서 받을 수 있어요" 는 웹 브라우저에서만 (usePushNote: 앱이면 null 또는 업데이트 안내)
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useState, useSyncExternalStore } from "react";
 import { usePushNote } from "@/components/ReminderPicker";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useToast } from "@/components/Toast";
 import { Button, ErrorState, RowGroup, Skeleton, ToggleRow } from "@/components/ui";
 import { messageOf, useNotificationSettings, useUpdateNotificationSettings } from "@/hooks";
 import { appSupportsPush, openAppSettings, requestPushStatus, type PushStatus } from "@/lib/app-bridge";
-import { canAskPermission, recordPrompt } from "@/lib/push";
+import { canAskPermission, maybeOpenPushPrompt, recordPrompt } from "@/lib/push";
 import { usePushRegistrar, usePushSync } from "@/lib/usePushSync";
 import { DefaultReminderGroup } from "./notification-settings/DefaultReminderGroup";
+import { MorningTimeRow } from "./notification-settings/MorningTimeRow";
 import { NOTIFICATION_KINDS as KINDS } from "@/lib/notification-kinds";
-import type { NotificationSettings } from "@/lib/types";
+import type { MyNotificationSettings, NotificationSettings } from "@/lib/types";
 
 const noop = () => () => {};
 
@@ -119,22 +121,27 @@ export function NotificationSettingsScreen() {
   const setSettings = settingsQ.setData;
   const supported = useSyncExternalStore(noop, appSupportsPush, () => false);
   const note = usePushNote();
-  const [saving, setSaving] = useState<keyof NotificationSettings | null>(null);
+  const [saving, setSaving] = useState(false);
 
-  async function toggle(key: keyof NotificationSettings, value: boolean) {
-    if (!settings || saving) return;
+  async function save(patch: Partial<MyNotificationSettings>): Promise<boolean> {
+    if (!settings || saving) return false;
     const before = settings;
     // 바로 바꿔 보이고, 실패하면 되돌린다 (8장)
-    setSettings({ ...before, [key]: value });
-    setSaving(key);
-    const r = await mutate({ [key]: value });
-    setSaving(null);
+    setSettings({ ...before, ...patch });
+    setSaving(true);
+    const r = await mutate(patch);
+    setSaving(false);
     if (r.ok) {
       setSettings(r.data);
-      return;
+      return true;
     }
     setSettings(before);
     toast.show(messageOf(r.error, "알림 설정을 바꾸지 못했어요. 다시 시도해 주세요"));
+    return false;
+  }
+
+  async function toggle(key: keyof NotificationSettings, value: boolean) {
+    if ((await save({ [key]: value })) && key === "morning" && value) void maybeOpenPushPrompt();
   }
 
   // 본문 폭 main-lg(≥696): 2단(왼쪽 이 기기, 오른쪽 받을 알림)
@@ -154,7 +161,13 @@ export function NotificationSettingsScreen() {
             <RowGroup title="받을 알림" hint="내 계정의 모든 기기에 적용돼요. 팀별로는 팀 설정에서 꺼요">
               {KINDS.map((k) =>
                 settings ? (
-                  <ToggleRow key={k.key} checked={settings[k.key]} onChange={(v) => void toggle(k.key, v)} label={k.label} description={k.description} />
+                  <Fragment key={k.key}>
+                    {/* 옛 API 응답에는 morning, morningTime 이 없다: 토글은 끔, 시각 줄은 숨김 */}
+                    <ToggleRow checked={settings[k.key] ?? false} onChange={(v) => void toggle(k.key, v)} label={k.label} description={k.description} />
+                    {k.key === "morning" && settings.morning && settings.morningTime && (
+                      <MorningTimeRow value={settings.morningTime} disabled={saving} onPick={(morningTime) => void save({ morningTime })} />
+                    )}
+                  </Fragment>
                 ) : (
                   <div key={k.key} className="flex min-h-11 items-center justify-between py-1">
                     <span>

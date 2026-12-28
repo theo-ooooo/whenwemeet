@@ -69,6 +69,7 @@ describe('PushDispatcher', () => {
   };
   let dispatcher: PushDispatcher;
   let build: ReturnType<typeof vi.fn>;
+  let buildMorning: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     push = {
@@ -83,6 +84,7 @@ describe('PushDispatcher', () => {
       push as never,
       expo as unknown as ExpoPushClient,
       { build: (build = vi.fn()) } as never,
+      { build: (buildMorning = vi.fn()) } as never,
     );
     push.markCancelled.mockImplementation(async (ids) => ids.length);
     push.markSkipped.mockImplementation(async (ids) => ids.length);
@@ -170,6 +172,44 @@ describe('PushDispatcher', () => {
       expect(push.listNoticeRecipients).not.toHaveBeenCalled();
       expect(push.dispatchTx).not.toHaveBeenCalled();
       expect(stats).toMatchObject({ dispatched: 0, skipped: 3 });
+    });
+
+    it('(#588) 아침 알림: 팀 없이 펼친다. 받는 기기나 일정이 없으면 CANCELLED, 1시간 넘게 늦으면 SKIPPED', async () => {
+      const morning = (id: number, userId: number, lateMin = 0) =>
+        due({
+          id,
+          kind: 'MORNING',
+          dedupeKey: `M:${userId}:2026-11-12`,
+          groupId: null,
+          eventId: null,
+          payload: null,
+          scheduledAt: new Date(NOW.getTime() - lateMin * MIN),
+        });
+      push.listDuePending.mockResolvedValue([
+        morning(1, 1, 60),
+        morning(2, 2),
+        morning(3, 3),
+        morning(4, 4, 61),
+      ]);
+      const recipients = [{ userId: 1, token: 'a', platform: 'IOS' as const }];
+      push.listMorningRecipients.mockImplementation(async (userId) =>
+        userId === 2 ? [] : recipients,
+      );
+      buildMorning.mockImplementation(async (userId: number) =>
+        userId === 1 ? PAYLOAD : null,
+      );
+      const stats = await dispatcher.expandDue(NOW);
+      expect(push.markSkipped).toHaveBeenCalledWith([4]);
+      expect(push.markCancelled).toHaveBeenCalledWith([2]);
+      expect(push.markCancelled).toHaveBeenCalledWith([3]);
+      expect(push.dispatchTx).toHaveBeenCalledExactlyOnceWith(
+        1,
+        NOW,
+        PAYLOAD,
+        recipients,
+      );
+      expect(buildMorning).toHaveBeenCalledWith(1, '2026-11-12');
+      expect(stats).toMatchObject({ dispatched: 1, cancelled: 2, skipped: 1 });
     });
 
     it('예약 시각이 10분 넘게 지난 PENDING 은 SKIPPED, 10분 안은 펼친다 (D-88)', async () => {

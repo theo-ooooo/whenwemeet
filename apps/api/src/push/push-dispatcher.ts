@@ -15,6 +15,7 @@ import {
   toExpoMessage,
   type PushPayload,
 } from './push-copy.js';
+import { MORNING_CATCH_UP_MS, MorningPlanner } from './morning-planner.js';
 import {
   type ClaimedDelivery,
   type DueNotification,
@@ -22,6 +23,7 @@ import {
 } from './push-delivery.repository.js';
 import { PushDevicesRepository } from './push-devices.repository.js';
 import {
+  parseMorningDedupeKey,
   parseNoticeDedupeKey,
   parsePollDedupeKey,
 } from './push-notifications.repository.js';
@@ -41,9 +43,12 @@ export const CATCH_UP_MS = 10 * 60 * 1000;
 /**
  * 종류별 늦음 허용. (#277) WEEKLY 3시간 (D-203). (#528) NOTICE 도 3시간: 시각을 다투는 알림이 아니고, 전체 대상이라
  * 기기가 많으면 틱당 발송 상한(SEND_LIMIT)으로 나눠 보내는 동안 다시 보내기(MessageRateExceeded)가 EXPIRED 되지 않게 (D-287)
+ * (#588) MORNING 1시간 (D-311)
  */
-export const catchUpFor = (kind: PushKindName): number =>
-  kind === 'WEEKLY' || kind === 'NOTICE' ? WEEKLY_CATCH_UP_MS : CATCH_UP_MS;
+export const catchUpFor = (kind: PushKindName): number => {
+  if (kind === 'WEEKLY' || kind === 'NOTICE') return WEEKLY_CATCH_UP_MS;
+  return kind === 'MORNING' ? MORNING_CATCH_UP_MS : CATCH_UP_MS;
+};
 const isLate = (row: { kind: PushKindName; scheduledAt: Date }, now: Date) =>
   row.scheduledAt.getTime() < now.getTime() - catchUpFor(row.kind);
 /** 한 틱에 펼치는 예약 수 */
@@ -74,7 +79,7 @@ export interface SendStats {
   requeued: number;
 }
 
-/** 팀이 있는 예약 (NOTICE 밖의 모든 종류) */
+/** 팀이 있는 예약 (NOTICE, MORNING 밖의 모든 종류) */
 type TeamDue = DueNotification & { groupId: number };
 
 /** 토큰은 로그에 앞 12자만 (설계 10-2) */
@@ -91,9 +96,10 @@ export class PushDispatcher {
     private readonly devices: PushDevicesRepository,
     private readonly expo: ExpoPushClient,
     private readonly weekly: WeeklyPlanner,
+    private readonly morning: MorningPlanner,
   ) {}
 
-  /** A. 예약 시각이 된 PENDING 을 받을 기기로 펼친다. 10분(WEEKLY 3시간) 넘게 늦은 것은 SKIPPED */
+  /** A. 예약 시각이 된 PENDING 을 받을 기기로 펼친다. 10분(WEEKLY 3시간, MORNING 1시간) 넘게 늦은 것은 SKIPPED */
   async expandDue(now: Date): Promise<ExpandStats> {
     const stats: ExpandStats = {
       dispatched: 0,
@@ -111,7 +117,11 @@ export class PushDispatcher {
         await this.expandNotice(item, now, stats);
         continue;
       }
-      // NOTICE 밖은 늘 팀이 있다. 없으면(있어서는 안 되는 행) 보내지 않는다
+      if (item.kind === 'MORNING') {
+        await this.expandMorning(item, now, stats);
+        continue;
+      }
+      // NOTICE, MORNING 밖은 늘 팀이 있다. 없으면(있어서는 안 되는 행) 보내지 않는다
       if (item.groupId === null) {
         stats.skipped += await this.delivery.markSkipped([item.id]);
         continue;
@@ -191,6 +201,33 @@ export class PushDispatcher {
         recipients,
       )
     ) {
+      stats.dispatched += 1;
+      stats.deliveries += recipients.length;
+    }
+  }
+
+  /**
+   * (#588) 아침 알림: 펼치는 순간의 설정, 기기, 그날 일정으로 정한다 (D-311).
+   * 껐거나 기기가 없거나 탈퇴했거나 그날 일정이 없으면 CANCELLED
+   */
+  private async expandMorning(
+    row: DueNotification,
+    now: Date,
+    stats: ExpandStats,
+  ): Promise<void> {
+    const key = parseMorningDedupeKey(row.dedupeKey);
+    const recipients = key
+      ? await this.recipients.listMorningRecipients(key.userId)
+      : [];
+    const payload =
+      key && recipients.length > 0
+        ? await this.morning.build(key.userId, key.date)
+        : null;
+    if (!payload) {
+      stats.cancelled += await this.delivery.markCancelled([row.id]);
+      return;
+    }
+    if (await this.delivery.dispatchTx(row.id, now, payload, recipients)) {
       stats.dispatched += 1;
       stats.deliveries += recipients.length;
     }
@@ -452,7 +489,7 @@ export class PushDispatcher {
     await this.requeueOrExpire(retry, now, stats);
   }
 
-  /** 다시 보낼 것: 시도 3번째이거나 예약 시각이 10분(WEEKLY 3시간) 넘게 지났으면 FAILED EXPIRED, 아니면 QUEUED (다음 틱) */
+  /** 다시 보낼 것: 시도 3번째이거나 예약 시각이 늦음 허용(catchUpFor)을 넘게 지났으면 FAILED EXPIRED, 아니면 QUEUED (다음 틱) */
   private async requeueOrExpire(
     rows: ClaimedDelivery[],
     now: Date,

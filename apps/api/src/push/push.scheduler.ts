@@ -11,6 +11,7 @@ import { EventDeletionsRepository } from '../event-deletions/event-deletions.rep
 import { reportError } from '../monitoring/sentry.js';
 import { kstDate, KST_OFFSET_MS, DAY_MS } from '../events/recurrence.js';
 import { AnniversaryPlanner } from './anniversary-planner.js';
+import { MorningPlanner, morningWindow } from './morning-planner.js';
 import { PollPlanner } from './poll-planner.js';
 import {
   CATCH_UP_MS,
@@ -96,6 +97,7 @@ export class PushScheduler implements OnModuleInit, OnModuleDestroy {
     private readonly dispatcher: PushDispatcher,
     private readonly pollPlanner: PollPlanner,
     private readonly deletions: EventDeletionsRepository,
+    private readonly morningPlanner: MorningPlanner,
   ) {}
 
   get enabled(): boolean {
@@ -164,9 +166,12 @@ export class PushScheduler implements OnModuleInit, OnModuleDestroy {
     const { lo, hi } = planningWindow(lease.cursor, now);
     let planned = 0;
     if (lo.getTime() < hi.getTime()) {
+      // (#588) 아침 알림만 창의 아래 끝이 1시간 (D-311)
+      const morning = morningWindow(lease.cursor, now);
       const rows = [
         ...(await this.reminders.plan(lo, hi, now)),
         ...(await this.anniversaries.plan(lo, hi)),
+        ...(await this.morningPlanner.plan(morning.lo, morning.hi)),
       ];
       planned = await this.notifications.createNotifications(rows);
       await this.leases.setCursor(this.holder, hi);

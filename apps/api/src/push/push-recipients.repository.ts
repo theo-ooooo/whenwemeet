@@ -207,6 +207,21 @@ export class PushRecipientsRepository {
     return row ? birthdayOf(row.user) : null;
   }
 
+  // ---------- (#588) 아침 알림 (D-311) ----------
+
+  /** 아침 알림을 켠 그 사람의 기기 전부. 껐거나 기기가 없거나 탈퇴했으면 빈 목록 */
+  async listMorningRecipients(userId: number): Promise<Recipient[]> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, ...preferenceOn('MORNING') },
+      select: { pushDevices: { select: { token: true, platform: true } } },
+    });
+    return (user?.pushDevices ?? []).map((device) => ({
+      userId,
+      token: device.token,
+      platform: device.platform,
+    }));
+  }
+
   // ---------- (#528) 공지 (D-287) ----------
 
   /** 푸시 문구 재료. 지워졌거나 게시 취소(초안)면 null (보내지 않는다) */

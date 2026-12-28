@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AnniversaryPlanner } from './anniversary-planner.js';
 import { ExpoPushClient } from './expo-push.client.js';
+import { MorningPlanner } from './morning-planner.js';
 import { PushDevicesService } from './push-devices.service.js';
 import {
   NotificationSettingsController,
@@ -39,6 +40,7 @@ import { EventDeletionsDataModule } from '../event-deletions/event-deletions-dat
     ReminderPlanner,
     AnniversaryPlanner,
     WeeklyPlanner,
+    MorningPlanner,
     PollPlanner,
     PushDispatcher,
     PushScheduler,

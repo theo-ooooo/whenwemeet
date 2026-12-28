@@ -5,6 +5,7 @@ import { parseBirthday } from "@/lib/birthday";
 import { maskEmail, normalizeEmail } from "@/lib/email-login";
 import { errorBody } from "@/lib/envelope";
 import { parseId } from "@/lib/id";
+import { DEFAULT_MORNING_TIME, MORNING_TIMES } from "@/lib/morning-time";
 import { isReminderAllowed, NO_REMINDER_DEFAULTS, reminderError, reminderOf } from "@/lib/reminder";
 import type { AnniversaryReminder, InviteNudge, NotificationSettings } from "@/lib/types";
 import { ME_ID, type Store, type UserRow } from "../fixtures";
@@ -38,6 +39,7 @@ export const DEFAULT_NOTIFY: NotificationSettings = {
   weeklyNudge: false,
   poll: true,
   notice: true,
+  morning: false,
 };
 const NOTIFY_KEYS = Object.keys(DEFAULT_NOTIFY) as (keyof NotificationSettings)[];
 
@@ -282,14 +284,24 @@ export function meRoutes(req: AuthedReq): MockResult | null {
     }
   }
 
-  // (#188) /me/notification-settings (7-1). 불리언만, 빈 본문은 그대로
+  // (#188) /me/notification-settings (7-1). 토글은 불리언, (#588) morningTime 은 "HH:MM", 빈 본문은 그대로
   if (seg[0] === "me" && seg[1] === "notification-settings" && seg.length === 2) {
     const u = s.users.find((x) => x.id === userId)!;
     const current = { ...DEFAULT_NOTIFY, ...u.notify };
-    if (method === "GET") return ok(current);
+    const currentTime = u.morningTime ?? DEFAULT_MORNING_TIME;
+    if (method === "GET") return ok({ ...current, morningTime: currentTime });
     if (method === "PATCH") {
       const next = { ...current };
+      let morningTime = currentTime;
       for (const [k, v] of Object.entries(body ?? {})) {
+        if (k === "morningTime") {
+          if (typeof v !== "string" || !MORNING_TIMES.includes(v)) {
+            const message = 'morningTime 은 05:00 ~ 11:30 의 30분 단위 "HH:MM" 이어야 해요';
+            return { status: 400, body: errorBody(400, "VALIDATION_FAILED", message, [{ field: k, message }]) };
+          }
+          morningTime = v;
+          continue;
+        }
         if (!NOTIFY_KEYS.includes(k as keyof NotificationSettings)) return err(400, "VALIDATION_FAILED", `${k} 은(는) 허용되지 않는 항목이에요`);
         if (typeof v !== "boolean")
           return {
@@ -299,7 +311,8 @@ export function meRoutes(req: AuthedReq): MockResult | null {
         next[k as keyof NotificationSettings] = v;
       }
       u.notify = next;
-      return ok(next);
+      u.morningTime = morningTime;
+      return ok({ ...next, morningTime });
     }
   }
   return null;

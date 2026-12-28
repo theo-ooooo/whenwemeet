@@ -52,6 +52,7 @@ describe('PushScheduler 실패 보고', () => {
       } as never,
       zero as never,
       { purgeCreatedBefore: () => Promise.resolve(0) } as never,
+      none as never,
     );
   });
 

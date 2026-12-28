@@ -235,6 +235,7 @@ describe('AdminModerationService (#515, D-286)', () => {
         weeklyNudge: false,
         poll: true,
         notice: false,
+        morning: false,
       },
       devices: [device],
     });

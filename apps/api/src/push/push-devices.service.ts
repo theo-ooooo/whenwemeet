@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ApiException } from '../common/errors.js';
 import {
   type DeviceInput,
-  type NotificationSettings,
+  type MyNotificationSettings,
   PushDevicesRepository,
 } from './push-devices.repository.js';
 
@@ -27,7 +27,7 @@ export class PushDevicesService {
     return { ok: true };
   }
 
-  async settings(userId: number): Promise<NotificationSettings> {
+  async settings(userId: number): Promise<MyNotificationSettings> {
     const settings = await this.push.getSettings(userId);
     if (!settings) throw new ApiException('UNAUTHORIZED');
     return settings;
@@ -36,11 +36,11 @@ export class PushDevicesService {
   /** 빈 본문은 그대로 돌려준다 */
   async updateSettings(
     userId: number,
-    patch: Partial<NotificationSettings>,
-  ): Promise<NotificationSettings> {
+    patch: Partial<MyNotificationSettings>,
+  ): Promise<MyNotificationSettings> {
     const defined = Object.fromEntries(
       Object.entries(patch).filter(([, value]) => value !== undefined),
-    ) as Partial<NotificationSettings>;
+    ) as Partial<MyNotificationSettings>;
     if (Object.keys(defined).length === 0) return this.settings(userId);
     return this.push.updateSettings(userId, defined);
   }

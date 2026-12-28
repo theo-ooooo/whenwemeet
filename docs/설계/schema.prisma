@@ -35,6 +35,8 @@ model User {
   avatarFileId    Int?     @unique
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  /// (#588) 오늘 일정 아침 알림을 받는 시각, KST 하루의 분. 300(05:00) ~ 690(11:30) 의 30분 단위 (D-311)
+  morningMinute   Int      @default(480)
 
   avatar        File?          @relation("UserAvatar", fields: [avatarFileId], references: [id], onDelete: SetNull)
   files         File[]         @relation("FileOwner")

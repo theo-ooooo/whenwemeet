@@ -53,7 +53,7 @@ export type EventReminder = "NONE" | "AT_START" | "MIN_10" | "HOUR_1" | "DAY_1" 
 /** (#620) 새 일정 기본 알림. 시간 일정, 종일 일정 따로 (D-304) */
 export type ReminderDefaults = { timed: EventReminder; allDay: EventReminder };
 
-/** (#188) 내 정보 > 알림 의 종류 토글 4개 (7-1). 계정 단위 */
+/** (#188) 내 정보 > 알림 의 종류 토글 (7-1). 계정 단위 */
 /** (#277) weekly 주간 요약(기본 켬), weeklyNudge 다 같이 비는 시간(조용한 팀 깨우기, 기본 끔 D-204) */
 /** (#189) poll 약속 투표(열림, 마감, 정함). 기본 켬 */
 export type NotificationSettings = {
@@ -65,7 +65,12 @@ export type NotificationSettings = {
   weeklyNudge: boolean;
   poll: boolean;
   notice: boolean;
+  /** (#588) 오늘 일정 아침 알림. 기본 끔 (D-311) */
+  morning: boolean;
 };
+
+/** (#588) 내 설정 응답. morningTime 은 "HH:MM". 배포 순서 때문에 옛 API 응답에는 morning, morningTime 이 없을 수 있다 */
+export type MyNotificationSettings = NotificationSettings & { morningTime?: string };
 
 /** 반복 일정 수정/삭제 범위 (쿼리 값). 이 일정만 / 이후 모두 */
 export type EventScope = "this" | "following";

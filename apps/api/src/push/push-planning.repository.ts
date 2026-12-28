@@ -110,8 +110,16 @@ export interface WeeklyGroup {
   memberIds: number[];
 }
 
-/** (#277) 회차 수와 요약 문구용 일정 (제목, 시각만) */
+/** (#588) 아침 알림의 알림 켠 팀 */
+export interface MorningGroup {
+  id: number;
+  name: string;
+  publicCode: string;
+}
+
+/** (#277) 회차 수와 요약 문구용 일정 (팀, 제목, 시각만). (#588) 아침 알림도 쓴다 */
 export interface WeeklyEventRow {
+  groupId: number;
   title: string;
   startsAt: Date;
   endsAt: Date;
@@ -426,14 +434,40 @@ export class PushPlanningRepository {
     return { ...group, memberIds: idsOf(memberships) };
   }
 
+  // ---------- (#588) 아침 알림 (설계 5-10, D-311) ----------
+
+  /** 그 시각을 고르고 아침 알림을 켰고 기기가 있는 사용자 */
+  async listMorningUserIds(minute: number): Promise<number[]> {
+    const rows = await this.prisma.user.findMany({
+      where: {
+        morningMinute: minute,
+        pushDevices: { some: {} },
+        ...preferenceOn('MORNING'),
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((row) => row.id);
+  }
+
+  /** 그 사람이 팀 알림을 켠 팀(개인 달력 포함) 중 숨기지 않은 것 */
+  async listNotifiedGroups(userId: number): Promise<MorningGroup[]> {
+    const rows = await this.prisma.membership.findMany({
+      where: { userId, notify: true, group: { hiddenAt: null } },
+      select: { group: { select: { id: true, name: true, publicCode: true } } },
+    });
+    return rows.map((row) => row.group);
+  }
+
   /** 팀 일정 중 [from, to) 에 회차가 있을 수 있는 것. 한 번짜리는 겹치는 것만, 반복은 원본 + 예외 (펼치기는 호출자) */
   async listWeeklyEvents(
-    groupId: number,
+    groupIds: number[],
     from: Date,
     to: Date,
   ): Promise<{ once: WeeklyEventRow[]; series: WeeklySeriesRow[] }> {
     const window = seriesCandidateWindow(from, to);
     const select = {
+      groupId: true,
       title: true,
       startsAt: true,
       endsAt: true,
@@ -442,7 +476,7 @@ export class PushPlanningRepository {
     const [once, series] = await Promise.all([
       this.prisma.event.findMany({
         where: {
-          groupId,
+          groupId: { in: groupIds },
           repeat: null,
           startsAt: { lt: to },
           endsAt: { gt: from },
@@ -453,7 +487,7 @@ export class PushPlanningRepository {
       }),
       this.prisma.event.findMany({
         where: {
-          groupId,
+          groupId: { in: groupIds },
           repeat: { not: null },
           startsAt: { lt: window.startsBefore },
           OR: [

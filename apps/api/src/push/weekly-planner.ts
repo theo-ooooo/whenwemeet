@@ -109,11 +109,13 @@ export function planWeekly(
   }));
 }
 
-/** 회차 하나 (제목과 시각) */
+/** 회차 하나 (팀, 제목, 시각) */
 export interface WeeklyOccurrence {
+  groupId: number;
   title: string;
   startsAt: Date;
   endsAt: Date;
+  allDay: boolean;
 }
 
 /**
@@ -132,13 +134,21 @@ export function weekOccurrences(
     .filter(
       (row) => row.startsAt.getTime() < toMs && row.endsAt.getTime() > fromMs,
     )
-    .map(({ title, startsAt, endsAt }) => ({ title, startsAt, endsAt }));
+    .map(({ groupId, title, startsAt, endsAt, allDay }) => ({
+      groupId,
+      title,
+      startsAt,
+      endsAt,
+      allDay,
+    }));
   for (const row of series) {
     for (const occurrence of expand(row, row.exceptions, from, to)) {
       all.push({
+        groupId: row.groupId,
         title: occurrence.title ?? row.title,
         startsAt: occurrence.startsAt,
         endsAt: occurrence.endsAt,
+        allDay: occurrence.allDay,
       });
     }
   }
@@ -291,7 +301,7 @@ export class WeeklyPlanner {
     const group = await this.planning.findWeeklyGroup(groupId);
     if (!group) return null;
     const { from, to } = weekRange(monday);
-    const events = await this.planning.listWeeklyEvents(groupId, from, to);
+    const events = await this.planning.listWeeklyEvents([groupId], from, to);
     const occurrences = weekOccurrences(events.once, events.series, from, to);
     if (occurrences.length > 0) {
       const anniversary = weekAnniversary(
@@ -354,7 +364,7 @@ export class WeeklyPlanner {
     const quietFrom = kstMidnight(addDays(monday, -NUDGE_QUIET_DAYS));
     const { from } = weekRange(monday);
     const recent = await this.planning.listWeeklyEvents(
-      groupId,
+      [groupId],
       quietFrom,
       from,
     );

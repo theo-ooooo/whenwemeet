@@ -17,6 +17,8 @@ describe('PushDevicesService (설계 7-1)', () => {
     weeklyNudge: false,
     poll: true,
     notice: true,
+    morning: false,
+    morningTime: '08:00',
   };
 
   beforeEach(() => {
