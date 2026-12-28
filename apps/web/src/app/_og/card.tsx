@@ -216,7 +216,8 @@ function CalendarScreen({ now, team }: { now: Date; team: string }) {
 }
 
 /** 휴대폰 틀. 화면은 그림 아래로 잘려 나가게 길게 둔다.
- *  overflow: hidden 은 하나마다 전체 크기 마스크를 그려 몇 초씩 느려지므로, 캔버스가 잘라 주는 곳에는 쓰지 않는다 (#643) */
+ *  바깥 상자에 overflow: hidden 을 주면 안쪽 요소마다 마스크가 붙고, background: transparent 인 요소가 많으면 resvg 에서 몇 초씩 걸린다.
+ *  캔버스가 잘라 주는 곳에는 쓰지 않는다 (#643) */
 function Phone({ now, team }: { now: Date; team: string }) {
   const PAD = 11;
   return (
