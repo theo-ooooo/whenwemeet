@@ -14,14 +14,19 @@ import { JOIN_AUTO_FRESH_SEC, JOIN_AUTO_PARAM, SESSION_COOKIE, webAppleEnabled }
 import { memberColor } from "@/lib/colors";
 import { webEmailEnabled } from "@/lib/email-route";
 import {
+  eventShareAutoMode,
   eventShareAutoNext,
   eventShareLandingHref,
   eventShareMetaTitle,
   eventSharePath,
   eventSharePreviewPath,
   eventShareRepeatLabel,
+  eventShareSaveNext,
+  eventShareSaveNote,
   eventShareTimeLabel,
   parseEventShareToken,
+  SAVE_FOR_PARAM,
+  SAVE_FOR_VALUE,
 } from "@/lib/event-share";
 import { clampTeamName, INVITER_NAME_MAX } from "@/lib/og";
 import { serverApi } from "@/lib/server-api";
@@ -29,6 +34,7 @@ import { isFreshSession } from "@/lib/session";
 import { eventShareOgImage, SITE_NAME } from "@/lib/site";
 import type { EventSharePreview } from "@/lib/types";
 import { EventShareJoinButton } from "@/screens/EventShareJoinButton";
+import { EventShareSaveButton } from "@/screens/EventShareSaveButton";
 
 export const dynamic = "force-dynamic";
 
@@ -105,8 +111,14 @@ export default async function EventSharePage({
 
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   const loggedIn = Boolean(session);
-  // 이 링크에서 막 로그인하고 돌아온 경우(`?auto=1` + 방금 발급된 세션)만 확인 없이 합류 (초대와 같은 D-41)
-  const autoJoin = loggedIn && sp[JOIN_AUTO_PARAM] === "1" && isFreshSession(session, JOIN_AUTO_FRESH_SEC);
+  // 이 링크에서 막 로그인하고 돌아온 경우(`?auto=` + 방금 발급된 세션)만 확인 없이 합류(1) 또는 담기(save) (초대와 같은 D-41)
+  const auto = loggedIn && isFreshSession(session, JOIN_AUTO_FRESH_SEC) ? eventShareAutoMode(sp[JOIN_AUTO_PARAM]) : null;
+  // (#587) 비로그인 `?for=save`: 안내와 로그인 next 가 담기용. 주소만 바꾸는 서버 렌더 링크라 JS 없이도 된다
+  const forSave = !loggedIn && sp[SAVE_FOR_PARAM] === SAVE_FOR_VALUE;
+  const switchQuery = new URLSearchParams();
+  if (!forSave) switchQuery.set(SAVE_FOR_PARAM, SAVE_FOR_VALUE);
+  // "웹으로 볼게요"(app=0) 는 오가도 남긴다
+  if (sp[NO_APP_PARAM] === NO_APP_VALUE) switchQuery.set(NO_APP_PARAM, NO_APP_VALUE);
   const appUa = parseAppUserAgent(ua);
   const appleEnabled = webAppleEnabled(process.env.APPLE_LOGIN_ENABLED, appUa?.os);
   const sharer = data?.sharer ? clampTeamName(data.sharer.displayName, INVITER_NAME_MAX) : null;
@@ -134,14 +146,40 @@ export default async function EventSharePage({
           <p className="mt-2 truncate text-[13px] font-medium leading-5 text-ink-2">
             {clampTeamName(data.groupName)} 팀, 멤버 {data.memberCount}명
           </p>
-          <p className="mt-4 text-[15px] leading-[22px] text-soft">합류하면 이 팀의 모든 일정을 함께 봐요</p>
+          <p className="mt-4 text-[15px] leading-[22px] text-soft">{forSave ? "로그인하면 바로 내 달력에 담겨요" : "합류하면 이 팀의 모든 일정을 함께 봐요"}</p>
+          {forSave && <p className="mt-1 break-keep text-[13px] leading-5 text-ink-2">{eventShareSaveNote(data.event.repeat)}</p>}
           <div className="mt-8">
             {loggedIn ? (
-              <EventShareJoinButton token={token} auto={autoJoin} />
+              <>
+                <EventShareJoinButton token={token} auto={auto === "join"} />
+                <EventShareSaveButton
+                  token={token}
+                  note={eventShareSaveNote(data.event.repeat)}
+                  auto={auto === "save"}
+                  saved={data.viewer.member ? null : data.viewer.saved}
+                />
+              </>
             ) : (
-              <FunnelProbe source="EVENT_SHARE" loginSelector="a, button">
-                <JoinLoginActions next={eventShareAutoNext(token)} appleEnabled={appleEnabled} appGuess={appUa !== null} emailEnabled={webEmailEnabled()} />
-              </FunnelProbe>
+              <>
+                <FunnelProbe source="EVENT_SHARE" loginSelector="a, button">
+                  <JoinLoginActions
+                    next={forSave ? eventShareSaveNext(token) : eventShareAutoNext(token)}
+                    nativeLabel={forSave ? "로그인하고 내 달력에 담기" : undefined}
+                    appleEnabled={appleEnabled}
+                    appGuess={appUa !== null}
+                    emailEnabled={webEmailEnabled()}
+                  />
+                </FunnelProbe>
+                {/* 담기 고르기는 로그인 누름이 아니라 FunnelProbe 밖에 둔다 (#585) */}
+                <Link
+                  href={`${eventSharePath(token)}${switchQuery.size ? `?${switchQuery}` : ""}`}
+                  replace
+                  scroll={false}
+                  className="mt-3 flex min-h-11 items-center justify-center break-keep rounded-sm text-center text-[14px] font-semibold text-soft underline underline-offset-4"
+                >
+                  {forSave ? "팀에 합류하기" : "팀에 들어가지 않고 내 달력에만 담기"}
+                </Link>
+              </>
             )}
             <OpenInApp plan={appOpen} />
           </div>

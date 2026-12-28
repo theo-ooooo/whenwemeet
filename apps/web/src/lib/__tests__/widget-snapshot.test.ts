@@ -253,7 +253,11 @@ describe("도우미", () => {
     expect(appSupportsWidget("Mozilla/5.0 Safari Widget/1")).toBe(false);
     expect(appSupportsWidget(`${base} Widget/10`)).toBe(false);
   });
-  it("변경 경로 판정: /groups 아래만", () => {
+  it("변경 경로 판정: /groups 아래와 일정 담기 (#587)", () => {
+    expect(isWidgetPath("/event-shares/Ab3_-Ab3_-Ab3_-Ab3_-AB/save")).toBe(true);
+    expect(isWidgetPath("/event-shares/Ab3_-Ab3_-Ab3_-Ab3_-AB")).toBe(false);
+    expect(isWidgetPath("/event-shares/Ab3_-Ab3_-Ab3_-Ab3_-AB/join")).toBe(false);
+
     expect(isWidgetPath("/groups")).toBe(true);
     expect(isWidgetPath("/groups/3/events")).toBe(true);
     expect(isWidgetPath("/groups/join")).toBe(true);

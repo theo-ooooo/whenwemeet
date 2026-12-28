@@ -5,6 +5,7 @@ import {
   EventShareLinksController,
   EventSharesController,
 } from './event-shares.controller.js';
+import { EventShareSavesRepository } from './event-share-saves.repository.js';
 import { EventSharesDataModule } from './event-shares-data.module.js';
 import { EventSharesService } from './event-shares.service.js';
 
@@ -12,6 +13,6 @@ import { EventSharesService } from './event-shares.service.js';
 @Module({
   imports: [GroupsModule, EventsModule, EventSharesDataModule],
   controllers: [EventShareLinksController, EventSharesController],
-  providers: [EventSharesService],
+  providers: [EventSharesService, EventShareSavesRepository],
 })
 export class EventSharesModule {}

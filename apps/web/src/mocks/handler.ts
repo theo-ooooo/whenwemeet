@@ -6,7 +6,7 @@ import { ME_ID } from "./fixtures";
 import { mockEmailLogin } from "./email-login";
 import { mockAssistantMessage, type MockCall } from "./assistant";
 import { err, ok, store, type AuthedReq, type Ctx, type GroupReq, type MockResult, type Req } from "./routes/shared";
-import { eventShareRoute, funnelRoute, inviteRoute } from "./routes/public";
+import { eventShareRoute, eventShareSaveRoute, funnelRoute, inviteRoute } from "./routes/public";
 import { meRoutes } from "./routes/me";
 import { groupDetailRoute, groupsRoute, inviteCodeRoute, joinRoute, membershipRoute } from "./routes/groups";
 import { placeResolveRoute, placeSearchRoute } from "./routes/places";
@@ -37,6 +37,8 @@ const AUTHED_ROUTES: ((req: AuthedReq) => MockResult | null)[] = [
   reportsRoute,
   groupsRoute,
   joinRoute,
+  // (#587) 일정 담기
+  eventShareSaveRoute,
   // (#199) 일정 검색, 장소 검색, 다시 찾기 (events/:code 보다 먼저)
   eventSearchRoute,
   placeSearchRoute,

@@ -6,6 +6,11 @@ describe('sanitizeNext (로그인 next 검증, D-41)', () => {
     ['/join/ABC123', '/join/ABC123'],
     ['/g/x_y-z/calendar', '/g/x_y-z/calendar'],
     ['/join/ABC123?auto=1', '/join/ABC123?auto=1'],
+    // (#587) 일정 담기 로그인
+    [
+      '/join/e/Ab3_-Ab3_-Ab3_-Ab3_-AB?auto=save',
+      '/join/e/Ab3_-Ab3_-Ab3_-Ab3_-AB?auto=save',
+    ],
     ['/g/3?date=2026-11-12', '/g/3?date=2026-11-12'],
     [
       '/g/3/calendar?date=2026-11-12&view=month',

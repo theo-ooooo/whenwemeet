@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ApiException } from '../common/errors.js';
 import { isCalendarDate } from '../common/validation.js';
 import { EventReadsRepository } from '../events/event-reads.repository.js';
+import { EventsService } from '../events/events.service.js';
 import type { Repeat } from '../events/recurrence.js';
 import { GroupsRepository } from '../groups/groups.repository.js';
 import { GroupsService } from '../groups/groups.service.js';
@@ -10,6 +11,7 @@ import {
   GroupDetail,
   MembershipService,
 } from '../groups/membership.service.js';
+import { EventShareSavesRepository } from './event-share-saves.repository.js';
 import {
   EventShareRow,
   EventSharesRepository,
@@ -61,7 +63,22 @@ export interface EventSharePreview {
     color: string | null;
   };
   expiresAt: Date;
-  viewer: ({ member: true } & EventShareLanding) | { member: false };
+  viewer:
+    | ({ member: true } & EventShareLanding)
+    /** (#587) saved: 내 달력에 담아 둔 사본. 비로그인, 안 담음, 사본을 지움은 null */
+    | {
+        member: false;
+        saved: { groupCode: string; eventCode: string } | null;
+      };
+}
+
+/** (#587) 담기 결과. 착지는 내 개인 달력의 사본 */
+export interface EventShareSaveResult {
+  groupId: number;
+  groupCode: string;
+  eventCode: string;
+  /** false 면 이미 담아 둔 사본 */
+  created: boolean;
 }
 
 export interface EventShareJoinResult {
@@ -101,6 +118,8 @@ export class EventSharesService {
     private readonly groups: GroupsService,
     private readonly memberships: MembershipService,
     private readonly config: ConfigService,
+    private readonly saves: EventShareSavesRepository,
+    private readonly eventsService: EventsService,
   ) {}
 
   /** 그 일정(회차)의 살아 있는 링크. 없으면 null */
@@ -211,7 +230,13 @@ export class EventSharesService {
       expiresAt: share.expiresAt,
       viewer: isMember
         ? { member: true, ...landing(share, occurrence, eventCode) }
-        : { member: false },
+        : {
+            member: false,
+            saved:
+              viewerId === null
+                ? null
+                : await this.shares.findSavedCopy(share.id, viewerId),
+          },
     };
   }
 
@@ -227,6 +252,34 @@ export class EventSharesService {
       date,
     } = landing(share, occurrence, eventCode);
     return { group, eventId, eventCode, occurrence: occ, date };
+  }
+
+  /**
+   * (#587) 팀에 합류하지 않고 보이는 회차 하나를 내 개인 달력에 담는다 (D-309). 제목과 시각만 옮긴다.
+   * 같은 링크를 다시 담으면 있는 사본을 돌려준다
+   */
+  async save(userId: number, token: string): Promise<EventShareSaveResult> {
+    const { share, occurrence } = await this.findLive(token);
+    const personal = await this.saves.findPersonalGroup(userId);
+    if (!personal)
+      throw new ApiException('NOT_FOUND', '내 달력을 찾을 수 없어요');
+    await this.memberships.assertMember(userId, personal.id);
+    const input = await this.eventsService.copyInput(
+      userId,
+      personal.id,
+      occurrence,
+    );
+    const { eventCode, created } = await this.saves.saveTx(
+      share.id,
+      userId,
+      input,
+    );
+    return {
+      groupId: personal.id,
+      groupCode: personal.publicCode,
+      eventCode,
+      created,
+    };
   }
 
   /** 없음, 만료, 끊김, 일정 삭제, 회차 취소, 회차 소멸을 구분하지 않고 404 (D-182) */

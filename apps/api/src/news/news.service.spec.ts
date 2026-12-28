@@ -1,3 +1,5 @@
+import type { GroupActivityType } from '../group-activities/activity.js';
+import { EventSharesRepository } from '../event-shares/event-shares.repository.js';
 import { EventLogsRepository } from '../event-logs/event-logs.repository.js';
 import { GroupActivitiesRepository } from '../group-activities/group-activities.repository.js';
 import { GroupsRepository } from '../groups/groups.repository.js';
@@ -24,6 +26,7 @@ describe('NewsService', () => {
   let eventLogs: RepositoryMock<EventLogsRepository>;
   let membershipsRepo: RepositoryMock<MembershipsRepository>;
   let activities: RepositoryMock<GroupActivitiesRepository>;
+  let shares: RepositoryMock<EventSharesRepository>;
   let service: NewsService;
   const now = new Date('2026-11-09T00:00:00.000Z');
 
@@ -31,6 +34,8 @@ describe('NewsService', () => {
     eventLogs = mockRepository(EventLogsRepository);
     membershipsRepo = mockRepository(MembershipsRepository);
     activities = mockRepository(GroupActivitiesRepository);
+    shares = mockRepository(EventSharesRepository);
+    shares.listSavedLines.mockResolvedValue([]);
     const memberships = new MembershipService(
       membershipsRepo as never,
       mockRepository(GroupsRepository) as never,
@@ -41,6 +46,7 @@ describe('NewsService', () => {
       membershipsRepo as never,
       memberships,
       activities as never,
+      shares as never,
     );
   });
 
@@ -421,7 +427,7 @@ function eventLog(id: number, createdAt: string) {
 
 function activity(
   id: number,
-  type: ActivityNewsItem['type'],
+  type: GroupActivityType,
   createdAt: string,
   overrides: Partial<{
     actorId: number | null;

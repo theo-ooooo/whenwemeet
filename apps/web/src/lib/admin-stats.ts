@@ -68,6 +68,8 @@ export function funnelRows({ countedSince, sources }: AdminStats["funnel"], from
     row("logins", "로그인 누름", (s) => ({ count: s.logins, percent: funnelPercent(s.logins, s.views) })),
     row("signups", "새로 가입", (s) => ({ count: s.signups, percent: whole && s.joins !== null ? funnelPercent(s.signups, s.logins) : null })),
     row("joins", "팀 합류", (s) => ({ count: s.joins, percent: null })),
+    // (#587) 기존 사용자도 담으므로 비율 없음
+    row("saves", "내 달력에 담기", (s) => ({ count: s.saves ?? null, percent: null })),
     row("activated", "7일 안 일정 추가", (s) => ({ count: s.activated, percent: funnelPercent(s.activated, s.joins ?? s.signups) })),
   ];
 }

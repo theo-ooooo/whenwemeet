@@ -1,7 +1,7 @@
 "use client";
 import { useCallback } from "react";
 import { api } from "@/lib/api";
-import type { EventShareJoin, EventShareLink } from "@/lib/types";
+import type { EventShareJoin, EventShareLink, EventShareSaveResult } from "@/lib/types";
 import { qs } from "./_error";
 import { useMutation, type MutationOptions } from "./_useMutation";
 
@@ -33,5 +33,11 @@ export function useRevokeEventShare(groupId: number, opts?: MutationOptions) {
 /** (#274) 일정 링크로 팀 합류 POST /event-shares/:token/join. 멱등 */
 export function useJoinEventShare(opts?: MutationOptions) {
   const fn = useCallback((token: string) => api<EventShareJoin>(`/event-shares/${token}/join`, { method: "POST" }), []);
+  return useMutation(fn, opts);
+}
+
+/** (#587) 합류 없이 내 개인 달력에 담기 POST /event-shares/:token/save. 멱등 */
+export function useSaveEventShare(opts?: MutationOptions) {
+  const fn = useCallback((token: string) => api<EventShareSaveResult>(`/event-shares/${token}/save`, { method: "POST" }), []);
   return useMutation(fn, opts);
 }

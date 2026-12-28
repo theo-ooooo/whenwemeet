@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getMockFile, MOCK_FILE_PREFIX, putMockFile } from "../files";
 import { mockHandle } from "../handler";
-import { FAMILY_ID, inviteMarkerOf, ME_ID, PERSONAL_ID, TEAM_ID } from "../fixtures";
+import { FAMILY_ID, inviteMarkerOf, ME_ID, MOM_ID, PERSONAL_ID, TEAM_ID } from "../fixtures";
 
 const call = (method: string, path: string, body: Record<string, unknown> | null = null, query = "") =>
   mockHandle({ method, path, query: new URLSearchParams(query), body, userId: ME_ID }) as { status: number; body: { data: Record<string, unknown> } };
@@ -877,5 +877,32 @@ describe("(#562) 목 음력", () => {
       occurrence: string;
     }[];
     expect(list.filter((e) => e.id === id).map((e) => e.occurrence)).toEqual(["2027-09-15"]);
+  });
+});
+
+describe("목 일정 담기 (#587)", () => {
+  type Res = { status: number; body: { data: Record<string, unknown> } };
+  const as = (userId: number, method: string, path: string, query = "") =>
+    mockHandle({ method, path, query: new URLSearchParams(query), body: null, userId }) as Res;
+  const TOKEN = "Ab3_-Ab3_-Ab3_-Ab3_-AB";
+
+  it("담기 전 saved 는 null, 담으면 사본 주소, 다시 담으면 같은 사본", () => {
+    expect(as(MOM_ID, "GET", `/event-shares/${TOKEN}`).body.data.viewer).toEqual({ member: false, saved: null });
+    const first = as(MOM_ID, "POST", `/event-shares/${TOKEN}/save`);
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject({ created: true });
+    const { groupCode, eventCode } = first.body.data;
+    expect(as(MOM_ID, "GET", `/event-shares/${TOKEN}`).body.data.viewer).toEqual({ member: false, saved: { groupCode, eventCode } });
+    expect(as(MOM_ID, "POST", `/event-shares/${TOKEN}/save`).body.data).toMatchObject({ created: false, eventCode });
+  });
+
+  it("담기 줄은 만든 사람의 v=2 새 소식에만, 사람 정보 없이", () => {
+    const rows = (userId: number) =>
+      (as(userId, "GET", `/groups/${TEAM_ID}/news`, "v=2").body.data.items as { type?: string; actor: unknown }[]).filter((i) => i.type === "EVENT_SAVED");
+    const mine = rows(ME_ID);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const r of mine) expect(r.actor).toBeNull();
+    const old = as(ME_ID, "GET", `/groups/${TEAM_ID}/news`).body.data.items as { type?: string }[];
+    expect(old.some((i) => i.type === "EVENT_SAVED")).toBe(false);
   });
 });

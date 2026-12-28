@@ -7,6 +7,7 @@ import {
 } from '../common/member.js';
 import { generatePublicCode } from '../common/public-code.js';
 import { EventLogsRepository } from '../event-logs/event-logs.repository.js';
+import { EventSharesRepository } from '../event-shares/event-shares.repository.js';
 import { snapshotName } from '../group-activities/activity.js';
 import { GroupActivitiesRepository } from '../group-activities/group-activities.repository.js';
 import {
@@ -14,7 +15,7 @@ import {
   type MembershipMeInput,
   MembershipsRepository,
 } from '../memberships/memberships.repository.js';
-import { unseenAfter } from '../news/news.service.js';
+import { newsSince, unseenAfter } from '../news/news.service.js';
 import { PushScheduler } from '../push/push.scheduler.js';
 import type { UpdateMeDto } from './dto/group.dto.js';
 import { GroupsRepository, InviteGroupRow } from './groups.repository.js';
@@ -76,6 +77,7 @@ export class GroupsService {
     private readonly memberships: MembershipService,
     private readonly pushScheduler: PushScheduler,
     private readonly activities: GroupActivitiesRepository,
+    private readonly shares: EventSharesRepository,
   ) {}
 
   /**
@@ -83,6 +85,7 @@ export class GroupsService {
    * (#297) 새 소식 목록과 같이 내가 들어오기 전 기록은 세지 않는다 (D-180)
    */
   async list(userId: number): Promise<GroupSummary[]> {
+    const now = new Date();
     const rows = await this.membershipsRepo.listForUserWithGroup(userId);
     rows.sort(
       (a, b) =>
@@ -113,6 +116,12 @@ export class GroupsService {
             row.group.id,
             after,
             userId,
+          )) +
+          (await this.countUnseenSaved(
+            row.group.id,
+            userId,
+            newsSince(now, row.joinedAt),
+            after,
           ));
       summaries.push({
         id: row.group.id,
@@ -129,6 +138,17 @@ export class GroupsService {
       });
     }
     return summaries;
+  }
+
+  /** (#587) 새 소식 목록의 담기 줄 중 안 읽은 것. 목록과 같은 줄을 같은 기준으로 센다 (D-309) */
+  private async countUnseenSaved(
+    groupId: number,
+    userId: number,
+    since: Date,
+    after: Date,
+  ): Promise<number> {
+    const lines = await this.shares.listSavedLines(groupId, userId, since);
+    return lines.filter((line) => line.latestSavedAt > after).length;
   }
 
   /** TEAM 팀 생성. 요청자가 첫 멤버, 초대 코드 발급. (#278) preset 은 로그 한 줄만 (저장 안 함) */

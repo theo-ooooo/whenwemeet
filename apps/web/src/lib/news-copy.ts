@@ -60,6 +60,7 @@ const ACTIVITY_TYPES: readonly ActivityType[] = [
   "EVENT_RSVP",
   "POLL_CREATED",
   "POLL_CLOSED",
+  "EVENT_SAVED",
 ];
 
 export const isActivity = (item: NewsEntry): item is ActivityNewsItem => item.kind === "ACTIVITY";
@@ -91,15 +92,15 @@ export function groupNewsByDay<T extends { createdAt: string }>(items: readonly 
 /** (#378) 줄 왼쪽 종류 아이콘. 일정 기록과 가져오기는 일정, 기념일, 팀(멤버, 이름), 투표, 참석 */
 export type NewsKind = "event" | "anniversary" | "team" | "poll" | "rsvp";
 export function newsKindOf(item: NewsEntry): NewsKind {
-  if (!isActivity(item) || item.type === "EVENTS_IMPORTED") return "event";
+  if (!isActivity(item) || item.type === "EVENTS_IMPORTED" || item.type === "EVENT_SAVED") return "event";
   if (item.type.startsWith("ANNIVERSARY_")) return "anniversary";
   if (item.type.startsWith("POLL_")) return "poll";
   if (item.type === "EVENT_RSVP") return "rsvp";
   return "team";
 }
 
-/** 목록 키. 일정 기록과 활동 기록의 id 가 겹칠 수 있어 종류를 붙인다 */
-export const newsKey = (item: NewsEntry): string => `${item.kind ?? "EVENT"}:${item.id}`;
+/** 목록 키. 일정 기록과 활동 기록의 id 가 겹칠 수 있어 종류를 붙인다. (#587) 담기 줄의 id 는 공유 링크 번호라 따로 */
+export const newsKey = (item: NewsEntry): string => `${isActivity(item) && item.type === "EVENT_SAVED" ? item.type : (item.kind ?? "EVENT")}:${item.id}`;
 
 /**
  * 그릴 줄만 남긴다. kind 가 없거나 EVENT 면 일정 줄, ACTIVITY 는 아는 종류만.
@@ -120,7 +121,7 @@ const withEuro = (name: string) => `${quoted(name)}${euroJosa(name)}`;
 
 const FIELD_NAME: Record<AnniversaryField, string> = { name: "이름", date: "날짜", kind: "종류" };
 
-/** "{이름}님이" 뒤 문장 */
+/** "{이름}님이" 뒤 문장. (#587) 담기 줄은 사람이 없어 문장 전체 */
 export function activityPhrase(item: Pick<ActivityNewsItem, "type" | "payload">): string {
   const p = item.payload ?? {};
   const name = p.name ?? "";
@@ -154,6 +155,8 @@ export function activityPhrase(item: Pick<ActivityNewsItem, "type" | "payload">)
     case "POLL_CREATED":
     case "POLL_CLOSED":
       return pollActivityPhrase(item.type, p);
+    case "EVENT_SAVED":
+      return `${(p.count ?? 0).toLocaleString("en-US")}명이 ${withEulReul(p.title ?? "")} 자기 달력에 담았어요`;
   }
 }
 
@@ -172,6 +175,7 @@ export function activityHref(item: Pick<ActivityNewsItem, "type"> & { payload?: 
       return TEAM_PATH;
     case "EVENTS_IMPORTED":
       return CALENDAR_PATH;
+    case "EVENT_SAVED":
     case "EVENT_RSVP":
       // (#190) 그 일정(회차) 상세. 지워진 일정이면 상세가 "찾을 수 없어요" 를 보여 준다
       return p.eventCode ? eventHref({ publicCode: p.eventCode, occurrence: p.occurrence ?? null }) : null;
@@ -186,8 +190,8 @@ export function activityHref(item: Pick<ActivityNewsItem, "type"> & { payload?: 
 
 /** 둘째 줄. 기념일은 "11월 22일, 함께한 날 세기" (올해가 아니면 연도), 그 밖은 null */
 export function activitySubline(item: Pick<ActivityNewsItem, "type" | "payload">, today: DateKey): string | null {
-  // (#190) 참석 여부는 일정 줄과 같은 날짜 시각
-  if (item.type === "EVENT_RSVP") {
+  // (#190) 참석 여부, (#587) 담기는 일정 줄과 같은 날짜 시각
+  if (item.type === "EVENT_RSVP" || item.type === "EVENT_SAVED") {
     const p = item.payload;
     return p?.startsAt && p.endsAt ? `${newsDateLabel(p.startsAt, today)} ${formatEventTime(p.startsAt, p.endsAt, p.allDay ?? false)}` : null;
   }

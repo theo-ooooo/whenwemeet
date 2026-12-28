@@ -19,8 +19,11 @@ export function JoinLoginActions({
   appleEnabled,
   appGuess,
   emailEnabled = false,
+  nativeLabel = "로그인하고 합류하기",
 }: {
   next: string;
+  /** (#587) 앱 안 네이티브 로그인 버튼 문구 (담기면 "로그인하고 내 달력에 담기") */
+  nativeLabel?: string;
   appleEnabled: boolean;
   appGuess: boolean;
   emailEnabled?: boolean;
@@ -31,7 +34,7 @@ export function JoinLoginActions({
       {loginChoices(inApp, appleEnabled, emailEnabled).map((c) =>
         c === "native" ? (
           <Button key={c} size="xl" full onClick={() => postToApp({ type: "login", next })}>
-            로그인하고 합류하기
+            {nativeLabel}
           </Button>
         ) : c === "apple" ? (
           <AppleButton key={c} next={next} />
