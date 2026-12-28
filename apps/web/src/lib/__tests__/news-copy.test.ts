@@ -267,3 +267,46 @@ describe("(#562) 음력 기념일 새 소식 둘째 줄", () => {
     );
   });
 });
+
+describe("일정 담기 줄 (#587)", () => {
+  const payload = {
+    count: 1,
+    title: "저녁 약속",
+    startsAt: "2026-11-14T19:00:00+09:00",
+    endsAt: "2026-11-14T21:00:00+09:00",
+    allDay: false,
+    eventCode: "evntcode",
+    occurrence: null as string | null,
+  };
+  const saved = (over: Partial<typeof payload> = {}): ActivityNewsItem => ({
+    kind: "ACTIVITY",
+    id: 7,
+    type: "EVENT_SAVED",
+    actor: null,
+    anniversaryId: null,
+    payload: { ...payload, ...over },
+    createdAt: "2026-11-10T00:00:00.000Z",
+    isNew: true,
+  });
+
+  it("사람 없이 수와 제목, 조사는 받침을 따른다", () => {
+    expect(activityPhrase(saved())).toBe("1명이 ‘저녁 약속’을 자기 달력에 담았어요");
+    expect(activityPhrase(saved({ count: 3, title: "영화" }))).toBe("3명이 ‘영화’를 자기 달력에 담았어요");
+  });
+
+  it("누르면 그 일정(회차), 둘째 줄은 일정 날짜와 시각", () => {
+    expect(activityHref(saved())).toBe("/events/evntcode");
+    expect(activityHref(saved({ occurrence: "2026-11-18" }))).toBe("/events/evntcode?occurrence=2026-11-18");
+    expect(activitySubline(saved(), "2026-11-10")).toBe("11월 14일 (토) 오후 7:00 ~ 9:00");
+    expect(newsKindOf(saved())).toBe("event");
+  });
+
+  it("id 가 공유 번호라 같은 번호의 활동, 일정 기록과 키가 겹치지 않는다", () => {
+    const other: ActivityNewsItem = { ...saved(), type: "MEMBER_JOINED" };
+    expect(new Set([newsKey(saved()), newsKey(other), newsKey({ id: 7 } as NewsItem)]).size).toBe(3);
+  });
+
+  it("아는 종류라 목록에 남는다", () => {
+    expect(knownNewsItems([saved()])).toHaveLength(1);
+  });
+});

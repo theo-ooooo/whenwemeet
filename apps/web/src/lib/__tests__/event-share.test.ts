@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  eventShareAutoMode,
   eventShareAutoNext,
   eventShareExpiryLabel,
   eventShareKakaoFeed,
@@ -7,6 +8,7 @@ import {
   eventShareMetaTitle,
   eventSharePreviewPath,
   eventShareRepeatLabel,
+  eventShareSaveNext,
   eventShareText,
   eventShareTimeLabel,
   isShareEnded,
@@ -59,6 +61,16 @@ describe("토큰, 경로, 착지", () => {
   it("자동 합류 next 는 로그인 next 검사를 통과한다", () => {
     expect(eventShareAutoNext(TOKEN)).toBe(`/join/e/${TOKEN}?auto=1`);
     expect(safeNext(eventShareAutoNext(TOKEN))).toBe(eventShareAutoNext(TOKEN));
+  });
+
+  it("(#587) 담기 next 는 합류 next 와 구분되고 로그인 next 검사를 통과한다", () => {
+    const next = eventShareSaveNext(TOKEN);
+    expect(next).toBe(`/join/e/${TOKEN}?auto=save`);
+    expect(safeNext(next)).toBe(next);
+    const auto = (href: string) => new URL(href, "https://whenwemeet.day").searchParams.get("auto") ?? undefined;
+    expect(eventShareAutoMode(auto(next))).toBe("save");
+    expect(eventShareAutoMode(auto(eventShareAutoNext(TOKEN)))).toBe("join");
+    for (const bad of [undefined, "", "0", "true", "SAVE", ["save", "1"]]) expect(eventShareAutoMode(bad)).toBeNull();
   });
 
   it("착지: 일정 상세 /events/<일정 코드>?team=<팀 코드>, 반복이면 회차까지 (#311)", () => {

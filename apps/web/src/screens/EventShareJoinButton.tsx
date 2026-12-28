@@ -6,17 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { messageOf, useJoinEventShare } from "@/hooks";
 import { haptic } from "@/lib/app-bridge";
-import { JOIN_AUTO_PARAM } from "@/lib/auth";
-import { eventShareLandingHref, eventSharePath } from "@/lib/event-share";
+import { eventShareLandingHref } from "@/lib/event-share";
 import { rememberGroup } from "@/lib/group-cookie";
-
-/** 자동 합류 표시(`?auto=1`)는 한 번만 쓴다 (D-41). 실패 후 새로고침하면 확인 버튼이 나온다 */
-function clearAutoJoin(token: string) {
-  const q = new URLSearchParams(window.location.search);
-  q.delete(JOIN_AUTO_PARAM);
-  const qs = q.toString();
-  window.history.replaceState(window.history.state, "", `${eventSharePath(token)}${qs ? `?${qs}` : ""}`);
-}
+import { clearAutoMark } from "./clearAutoMark";
 
 export function EventShareJoinButton({ token, auto = false }: { token: string; auto?: boolean }) {
   const router = useRouter();
@@ -44,7 +36,7 @@ export function EventShareJoinButton({ token, auto = false }: { token: string; a
   useEffect(() => {
     if (!auto || started.current) return;
     started.current = true;
-    clearAutoJoin(token);
+    clearAutoMark(token);
     void join();
     // 마운트 때 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps

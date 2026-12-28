@@ -8,7 +8,32 @@ export function unread(s: Store, groupId: number, userId: number) {
   const byOthers = (r: { groupId: number; actorId: number | null; createdAt: string }) => r.groupId === groupId && r.actorId !== userId && r.createdAt > seen;
   // (#189) 투표로 정한 일정 기록은 숨기므로 POLL_CLOSED 수만큼 뺀다 (D-236)
   const closed = (s.activities ?? []).filter((a) => a.type === "POLL_CLOSED" && byOthers(a)).length;
-  return s.logs.filter(byOthers).length + (s.activities ?? []).filter(byOthers).length - closed;
+  const saved = savedNews(s, groupId, userId).filter((n) => n.createdAt > seen).length;
+  return s.logs.filter(byOthers).length + (s.activities ?? []).filter(byOthers).length - closed + saved;
+}
+
+/** (#587) 내가 만든 일정의 공유를 남이 담았으면 일정마다 한 줄. 사람 없이 수만 (D-309) */
+function savedNews(s: Store, groupId: number, userId: number) {
+  const cutoff = new Date(Date.now() - 30 * DAY_MS).toISOString();
+  return s.events.flatMap((e) => {
+    if (e.groupId !== groupId || e.creatorId !== userId || e.hidden) return [];
+    const saves = (s.saves ?? []).filter((r) => r.sourceEventId === e.id && r.userId !== userId);
+    const latest = saves
+      .map((r) => r.createdAt)
+      .sort()
+      .at(-1);
+    if (!latest || latest < cutoff) return [];
+    const payload = {
+      count: saves.length,
+      title: e.title,
+      startsAt: e.startsAt,
+      endsAt: e.endsAt,
+      allDay: e.allDay,
+      eventCode: mockEventCode(e.id),
+      occurrence: null,
+    };
+    return [{ kind: "ACTIVITY" as const, id: e.id, type: "EVENT_SAVED" as const, actor: null, anniversaryId: null, payload, createdAt: latest }];
+  });
 }
 
 export function newsRoutes(req: GroupReq): MockResult | null {
@@ -61,7 +86,8 @@ export function newsRoutes(req: GroupReq): MockResult | null {
         });
       // (#189) 투표로 정해 생긴 일정 기록은 POLL_CLOSED 한 줄로 보인다 (D-236)
       const hidden = new Set(activities.flatMap((a) => (a.type === "POLL_CLOSED" && typeof a.payload?.eventLogId === "number" ? [a.payload.eventLogId] : [])));
-      const merged = [...items.filter((i) => !hidden.has(i.id)).map((i) => ({ kind: "EVENT" as const, ...i })), ...activities]
+      const saved = savedNews(s, groupId, userId).map((n) => ({ ...n, isNew: n.createdAt > seen }));
+      const merged = [...items.filter((i) => !hidden.has(i.id)).map((i) => ({ kind: "EVENT" as const, ...i })), ...activities, ...saved]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || (a.kind === b.kind ? 0 : a.kind === "EVENT" ? -1 : 1))
         .slice(0, 50);
       return ok({ items: merged, lastSeenAt: ms.lastSeenAt });

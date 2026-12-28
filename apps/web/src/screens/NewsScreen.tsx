@@ -135,7 +135,7 @@ function EventText({ item, unread }: { item: NewsItem; unread: boolean }) {
 }
 
 /**
- * (#191) 팀 활동 줄 문장: "{이름}님이 {문구}". 문구 안 ‘기념일, 팀, 일정 이름’ 은 일정 줄 제목(EventText)과 같은 따옴표, 같은 굵기로
+ * (#191) 팀 활동 줄 문장: "{이름}님이 {문구}". (#587) 사람이 없는 줄(담기)은 문구만. 문구 안 ‘기념일, 팀, 일정 이름’ 은 일정 줄 제목(EventText)과 같은 따옴표, 같은 굵기로
  * (QA 2026-11-14: 일정은 ‘…’ 굵게, 기념일과 팀은 '…' 보통으로 섞여 있었다)
  */
 function ActivityText({ item, unread }: { item: ActivityNewsItem; unread: boolean }) {
@@ -144,7 +144,11 @@ function ActivityText({ item, unread }: { item: ActivityNewsItem; unread: boolea
   const parts = activityPhrase(item).split(/(‘[^’]*’)/);
   return (
     <>
-      <span className={strong}>{item.actor.displayName}</span>님이{" "}
+      {item.actor && (
+        <>
+          <span className={strong}>{item.actor.displayName}</span>님이{" "}
+        </>
+      )}
       {parts.map((part, i) =>
         i % 2 === 1 ? (
           <span key={i} className={strong}>

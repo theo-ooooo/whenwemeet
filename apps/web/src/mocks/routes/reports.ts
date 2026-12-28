@@ -222,6 +222,7 @@ function mockFunnel(s: Store, fromDay: string, range: 7 | 30) {
     logins: sum(source, "LOGIN"),
     signups: signups * weeks,
     joins: joins === null ? null : joins * weeks,
+    saves: source === "EVENT_SHARE" ? (s.saves ?? []).length : null,
     activated: activated * weeks,
   });
   return {

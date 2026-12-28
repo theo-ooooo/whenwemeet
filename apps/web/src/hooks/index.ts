@@ -55,7 +55,7 @@ export { useRestoreEvent } from "./useRestoreEvent";
 export { useSetRsvp, useSetReaction } from "./useEventResponses";
 export { useCreateGroup } from "./useCreateGroup";
 export { useJoinGroup } from "./useJoinGroup";
-export { useCreateEventShare, useRevokeEventShare, useJoinEventShare } from "./useEventShare";
+export { useCreateEventShare, useRevokeEventShare, useJoinEventShare, useSaveEventShare } from "./useEventShare";
 export { useUpdateGroup } from "./useUpdateGroup";
 export { useRotateInviteCode } from "./useRotateInviteCode";
 export { useSaveCalendarFeed, useRotateCalendarFeed, useDeleteCalendarFeed, type CalendarFeedSettings } from "./useCalendarFeed";
