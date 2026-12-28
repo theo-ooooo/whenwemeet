@@ -31,6 +31,27 @@ export function eventShareAutoNext(token: string): string {
   return `${eventSharePath(token)}?${JOIN_AUTO_PARAM}=1`;
 }
 
+/** (#587) `?auto=save`: 담기 로그인에서 돌아옴. 합류(`?auto=1`)와 구분한다 */
+const SAVE_AUTO_VALUE = "save";
+/** (#587) 비로그인 화면을 담기용으로 보이는 쿼리 `?for=save` */
+export const SAVE_FOR_PARAM = "for";
+export const SAVE_FOR_VALUE = "save";
+
+/** (#587) 담기 로그인 뒤 돌아와 바로 담는 next */
+export function eventShareSaveNext(token: string): string {
+  return `${eventSharePath(token)}?${JOIN_AUTO_PARAM}=${SAVE_AUTO_VALUE}`;
+}
+
+/** 로그인하고 돌아온 화면이 누르지 않아도 할 일. 그 밖의 값은 null */
+export function eventShareAutoMode(auto: string | string[] | undefined): "join" | "save" | null {
+  return auto === "1" ? "join" : auto === SAVE_AUTO_VALUE ? "save" : null;
+}
+
+/** (#587) 담기 안내. 반복 일정은 보이는 회차 하나만 담긴다 (D-309) */
+export function eventShareSaveNote(repeat: Repeat | null): string {
+  return `${repeat ? "이 날짜 일정 하나만, " : ""}제목과 시각만 담겨요. 원본과 따로 저장돼서 바뀌어도 따라가지 않아요`;
+}
+
 type EventTime = { startsAt: string; endsAt: string; allDay: boolean };
 
 const dayLabel = (key: DateKey) => {

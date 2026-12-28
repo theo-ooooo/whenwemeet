@@ -62,6 +62,7 @@ export const ABSORB_CHECKED_USER_RELATIONS = [
   'eventImports',
   'eventParticipations',
   'eventShares',
+  'eventShareSaves',
   'startGroup',
   'todoListsCreated',
   'todoListsEdited',
@@ -223,6 +224,7 @@ export async function findAbsorbBlockers(
     ['eventImports', tx.eventImport.count({ where: { userId } })],
     ['eventParticipations', tx.eventParticipant.count({ where: { userId } })],
     ['eventShares', tx.eventShare.count({ where: { createdById: userId } })],
+    ['eventShareSaves', tx.eventShareSave.count({ where: { userId } })],
     [
       'todoLists',
       tx.todoList.count({

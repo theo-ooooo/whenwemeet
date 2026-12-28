@@ -1,3 +1,4 @@
+import { EventSharesRepository } from '../event-shares/event-shares.repository.js';
 import { Logger } from '@nestjs/common';
 import { EventLogsRepository } from '../event-logs/event-logs.repository.js';
 import { GroupActivitiesRepository } from '../group-activities/group-activities.repository.js';
@@ -168,6 +169,8 @@ describe('GroupsService', () => {
     activities = mockRepository(GroupActivitiesRepository);
     activities.countUnseenByOthers.mockResolvedValue(0);
     activities.countUnseenPollClosedByOthers.mockResolvedValue(0);
+    const shares = mockRepository(EventSharesRepository);
+    shares.listSavedLines.mockResolvedValue([]);
     const memberships = new MembershipService(
       membershipsRepo as never,
       groupsRepo as never,
@@ -181,6 +184,7 @@ describe('GroupsService', () => {
       memberships,
       pushScheduler as never,
       activities as never,
+      shares as never,
     );
   });
 

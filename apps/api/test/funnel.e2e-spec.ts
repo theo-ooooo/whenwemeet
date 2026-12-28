@@ -188,9 +188,9 @@ describe('초대 깔때기 (e2e, #585)', () => {
       expect(await funnel()).toEqual({
         countedSince: null,
         sources: [
-          { source: 'INVITE', joins: 0, ...zero },
-          { source: 'EVENT_SHARE', joins: 0, ...zero },
-          { source: 'WELCOME', joins: null, ...zero },
+          { source: 'INVITE', joins: 0, saves: null, ...zero },
+          { source: 'EVENT_SHARE', joins: 0, saves: 0, ...zero },
+          { source: 'WELCOME', joins: null, saves: null, ...zero },
         ],
       });
     });
@@ -281,6 +281,96 @@ describe('초대 깔때기 (e2e, #585)', () => {
         source: 'WELCOME',
         joins: null,
         signups: 2,
+        activated: 1,
+      });
+    });
+
+    it('(#587) 담기: 일정 공유 줄의 담기 수와 가입, 더 이른 쪽이 출처, 사본은 일정 추가로 세지 않는다', async () => {
+      const savedAt = at('2027-01-05T00:00:00.000Z');
+      const source = await team('source');
+      const mine = await team('mine');
+      let codes = 0;
+      const event = (groupId: number, creatorId: number) =>
+        prisma.event.create({
+          data: {
+            groupId,
+            publicCode: `copy${String((codes += 1)).padStart(4, '0')}`,
+            title: '일정',
+            startsAt: savedAt,
+            endsAt: plus(savedAt, 1),
+            creatorId,
+          },
+        });
+      const original = await event(source, admin.userId);
+      const link = await prisma.eventShare.create({
+        data: {
+          token: 'T'.repeat(22),
+          groupId: source,
+          eventId: original.id,
+          expiresAt: plus(savedAt, 1000),
+        },
+      });
+      /** 담기 행 + 사본 + 사본의 CREATED 기록 (실제 담기가 남기는 모양) */
+      const saves = async (user: Session, createdAt: Date) => {
+        const copy = await event(mine, user.userId);
+        await prisma.eventShareSave.create({
+          data: {
+            shareId: link.id,
+            userId: user.userId,
+            eventId: copy.id,
+            createdAt,
+          },
+        });
+        await prisma.eventLog.create({
+          data: {
+            groupId: mine,
+            eventId: copy.id,
+            actorId: user.userId,
+            action: 'CREATED',
+            title: '일정',
+            startsAt: savedAt,
+            endsAt: plus(savedAt, 1),
+            allDay: false,
+            createdAt,
+          },
+        });
+      };
+
+      // 담기만 (가입 정확히 24시간 뒤)
+      await saves(await person('담기만', plus(savedAt, -24)), savedAt);
+      // 담고 나중에 합류: 가입 한 번, 일정 공유
+      const saveFirst = await person('담고합류', plus(savedAt, -1));
+      await saves(saveFirst, savedAt);
+      await joined(saveFirst, source, plus(savedAt, 1), 'EVENT_SHARE');
+      // 초대 코드 합류가 먼저면 초대
+      const inviteFirst = await person('초대먼저', plus(savedAt, -1));
+      await joined(inviteFirst, source, savedAt);
+      await saves(inviteFirst, plus(savedAt, 1));
+      // 24시간 지나 담기: 가입은 소개 페이지 줄. 스스로 추가한 일정은 없다
+      await saves(await person('늦게담기', plus(savedAt, -25)), savedAt);
+      // 기간 밖 담기
+      await saves(
+        await person('옛담기', at('2026-12-01T00:00:00.000Z')),
+        at('2027-01-03T14:59:59.000Z'),
+      );
+
+      expect((await funnel()).sources).toMatchObject([
+        { source: 'INVITE', signups: 1, saves: null, joins: 1 },
+        { source: 'EVENT_SHARE', signups: 2, saves: 4, joins: 1 },
+        { source: 'WELCOME', signups: 1, saves: null, activated: 0 },
+      ]);
+
+      // 사본이 아닌 일정을 스스로 추가하면 센다
+      const late = await prisma.user.findFirstOrThrow({
+        where: { nickname: '늦게담기' },
+      });
+      await added(
+        { token: '', userId: late.id, nickname: late.nickname },
+        mine,
+        plus(savedAt, 2),
+      );
+      expect((await funnel()).sources[2]).toMatchObject({
+        signups: 1,
         activated: 1,
       });
     });

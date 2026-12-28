@@ -6,6 +6,10 @@ import {
   MemberResolver,
 } from '../common/member.js';
 import { EventLogsRepository } from '../event-logs/event-logs.repository.js';
+import {
+  EventSharesRepository,
+  type SavedShareLine,
+} from '../event-shares/event-shares.repository.js';
 import type { Repeat } from '../events/recurrence.js';
 import {
   type ActivityPayload,
@@ -50,14 +54,45 @@ export type EventNewsItem = NewsItem & { kind: 'EVENT' };
 /** (#191) 팀 활동 한 줄 (기념일 변경, 멤버 합류와 나가기, 팀 이름 변경) */
 export interface ActivityNewsItem {
   kind: 'ACTIVITY';
+  /** GroupActivity 번호. EVENT_SAVED 는 공유 링크 번호라 겹칠 수 있다 */
   id: number;
-  type: GroupActivityType;
-  actor: Member;
+  type: GroupActivityType | 'EVENT_SAVED';
+  /** EVENT_SAVED 는 null: 담은 사람은 팀 밖이라 수만 보인다 (D-309) */
+  actor: Member | null;
   /** 기념일 3종의 대상. 삭제된 기념일이면 null */
   anniversaryId: number | null;
-  payload: ActivityPayload;
+  payload: ActivityPayload | EventSavedPayload;
   createdAt: Date;
   isNew: boolean;
+}
+
+/** (#587) 내가 만든 공유를 담은 사람 수와 그 회차의 지금 값 */
+export type EventSavedPayload = Pick<
+  SavedShareLine,
+  | 'count'
+  | 'title'
+  | 'startsAt'
+  | 'endsAt'
+  | 'allDay'
+  | 'eventCode'
+  | 'occurrence'
+>;
+
+/** 저장된 행이 아니라 목록을 만들 때 담기 기록에서 만든다 (D-309). createdAt 은 가장 최근에 담은 시각 */
+function savedNewsItem(
+  { shareId, latestSavedAt, ...payload }: SavedShareLine,
+  lastSeenAt: Date,
+): ActivityNewsItem {
+  return {
+    kind: 'ACTIVITY',
+    id: shareId,
+    type: 'EVENT_SAVED',
+    actor: null,
+    anniversaryId: null,
+    payload,
+    createdAt: latestSavedAt,
+    isNew: latestSavedAt.getTime() > lastSeenAt.getTime(),
+  };
 }
 
 export type MergedNewsItem = EventNewsItem | ActivityNewsItem;
@@ -139,6 +174,7 @@ export class NewsService {
     private readonly membershipsRepo: MembershipsRepository,
     private readonly memberships: MembershipService,
     private readonly activities: GroupActivitiesRepository,
+    private readonly shares: EventSharesRepository,
   ) {}
 
   /**
@@ -197,6 +233,8 @@ export class NewsService {
       createdAt: row.createdAt,
       isNew: isNew(row.createdAt),
     }));
+    const saved = await this.shares.listSavedLines(groupId, userId, since);
+    activities.push(...saved.map((line) => savedNewsItem(line, me.lastSeenAt)));
     // (#189) 투표로 정한 일정의 CREATED 로그는 POLL_CLOSED 한 줄로 보인다 (D-236, Q4)
     const hidden = pollEventLogIds(activityRows);
     const events: EventNewsItem[] = items

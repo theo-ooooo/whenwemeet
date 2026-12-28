@@ -1,6 +1,6 @@
 // 로그인 없이 부르는 공개 라우트 (#491)
-import { inviteMarkerOf, memberOf, mockEventCode, mockGroupCode } from "../fixtures";
-import { err, ok, type MockResult, type Req } from "./shared";
+import { inviteMarkerOf, memberOf, mockEventCode, mockGroupCode, type Store } from "../fixtures";
+import { err, nextId, nowIso, ok, type AuthedReq, type MockResult, type Req } from "./shared";
 
 const FUNNEL_SOURCES = ["INVITE", "EVENT_SHARE", "WELCOME"] as const;
 const FUNNEL_STEPS = ["VIEW", "LOGIN"] as const;
@@ -44,7 +44,47 @@ export function inviteRoute(req: Req): MockResult | null {
   return null;
 }
 
-// (#274) 공개(선택 인증): 일정 공유 미리보기. 목은 토큰과 상관없이 첫 팀의 첫 일정을 보여 준다 (화면 확인용)
+function savedCopyOf(s: Store, sourceEventId: number, userId: number | null) {
+  const row = (s.saves ?? []).find((r) => r.sourceEventId === sourceEventId && r.userId === userId);
+  return row && s.events.find((e) => e.id === row.copyId);
+}
+
+// (#587) 로그인: 내 개인 달력에 담기. 제목과 시각만, 다시 담으면 있는 사본
+export function eventShareSaveRoute(req: AuthedReq): MockResult | null {
+  const { s, method, seg, userId } = req;
+  if (method !== "POST" || seg[0] !== "event-shares" || seg[2] !== "save" || seg.length !== 3) return null;
+  const e = s.events[0];
+  const personal = s.groups.find((g) => g.type === "PERSONAL" && s.memberships.some((m) => m.groupId === g.id && m.userId === userId));
+  if (!e || !personal) return err(404, "EVENT_SHARE_NOT_FOUND", "링크가 만료됐어요");
+  const result = (copyId: number, created: boolean) =>
+    ok({ groupId: personal.id, groupCode: mockGroupCode(personal.id), eventCode: mockEventCode(copyId), created });
+  const existing = savedCopyOf(s, e.id, userId);
+  if (existing) return result(existing.id, false);
+  const copy = {
+    ...e,
+    id: nextId(),
+    groupId: personal.id,
+    memo: null,
+    color: null,
+    place: null,
+    repeat: null,
+    repeatUntil: null,
+    exceptions: [],
+    allMembers: false,
+    participantIds: [userId],
+    creatorId: userId,
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  };
+  s.events.push(copy);
+  const rows = (s.saves ??= []);
+  const row = rows.find((r) => r.sourceEventId === e.id && r.userId === userId);
+  if (row) row.copyId = copy.id;
+  else rows.push({ sourceEventId: e.id, userId, copyId: copy.id, createdAt: nowIso() });
+  return result(copy.id, true);
+}
+
+// (#274) 공개(선택 인증): 일정 공유 미리보기. 목은 토큰과 상관없이 첫 일정(SHARED)을 보여 준다 (화면 확인용)
 export function eventShareRoute(req: Req): MockResult | null {
   const { s, method, seg, ctx } = req;
   if (method === "GET" && seg[0] === "event-shares" && seg[1] && seg.length === 2) {
@@ -52,6 +92,8 @@ export function eventShareRoute(req: Req): MockResult | null {
     const grp = e && s.groups.find((x) => x.id === e.groupId);
     if (!e || !grp) return err(404, "EVENT_SHARE_NOT_FOUND", "링크가 만료됐어요");
     const member = ctx.userId !== null && s.memberships.some((m) => m.groupId === grp.id && m.userId === ctx.userId);
+    // (#587) 담아 둔 사본이 남아 있으면 그 주소
+    const copy = savedCopyOf(s, e.id, ctx.userId);
     return ok({
       groupName: grp.name,
       memberCount: s.memberships.filter((m) => m.groupId === grp.id).length,
@@ -68,7 +110,7 @@ export function eventShareRoute(req: Req): MockResult | null {
             occurrence: null,
             date: e.startsAt.slice(0, 10),
           }
-        : { member: false },
+        : { member: false, saved: copy ? { groupCode: mockGroupCode(copy.groupId), eventCode: mockEventCode(copy.id) } : null },
     });
   }
   return null;

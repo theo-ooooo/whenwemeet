@@ -65,6 +65,7 @@ import {
 } from './event-search.repository.js';
 import { EventSeriesRepository } from './event-series.repository.js';
 import type {
+  EventCreateInput,
   EventUpdateInput,
   LogSnapshot,
   ScopeLog,
@@ -93,6 +94,7 @@ import {
   isOccurrenceDate,
   kstDate,
   originalOccurrence,
+  type Repeat,
 } from './recurrence.js';
 
 @Injectable()
@@ -116,6 +118,54 @@ export class EventsService {
   ): Promise<EventReminder> {
     const defaults = await this.users.findDefaultReminders(userId);
     return allDay ? defaults.allDay : defaults.timed;
+  }
+
+  /**
+   * 새 일정의 알림 세 칸. 고르지 않았으면 만든 사람의 기본 알림 (D-304), 알림 시각은 한 번짜리만 (D-85)
+   */
+  private async newReminder(
+    userId: number,
+    when: { startsAt: Date; allDay: boolean; repeat: Repeat | null },
+    chosen?: EventReminder | null,
+  ) {
+    const reminder =
+      chosen === undefined
+        ? await this.defaultReminder(userId, when.allDay)
+        : resolveReminder(chosen, 'NONE', when.allDay);
+    return {
+      reminder,
+      remindAt: when.repeat
+        ? null
+        : remindAt(when.startsAt, when.allDay, reminder),
+      reminderSetAt: new Date(),
+    };
+  }
+
+  /**
+   * (#587) 제목과 시각만 옮긴 한 번짜리 새 일정의 저장 값. 참여자와 등록자는 요청자, 알림은 요청자의 기본 알림.
+   * 메모, 색, 장소, 반복은 없다. 저장은 호출자의 트랜잭션에서 한다 (EventWritesRepository.createWithLogInTx)
+   */
+  async copyInput(
+    userId: number,
+    groupId: number,
+    source: { title: string; startsAt: Date; endsAt: Date; allDay: boolean },
+  ): Promise<EventCreateInput> {
+    const { title, startsAt, endsAt, allDay } = source;
+    return {
+      groupId,
+      title,
+      startsAt,
+      endsAt,
+      allDay,
+      memo: null,
+      creatorId: userId,
+      participants: { allMembers: false, ids: [userId] },
+      ...(await this.newReminder(userId, {
+        startsAt,
+        allDay,
+        repeat: null,
+      })),
+    };
   }
 
   /**
@@ -445,10 +495,11 @@ export class EventsService {
     const repeat = dto.repeat ?? null;
     const repeatUntil = dto.repeatUntil ?? null;
     assertRepeatRule(repeat, repeatUntil, startsAt, endsAt);
-    const reminder =
-      dto.reminder === undefined
-        ? await this.defaultReminder(userId, dto.allDay)
-        : resolveReminder(dto.reminder, 'NONE', dto.allDay);
+    const reminder = await this.newReminder(
+      userId,
+      { startsAt, allDay: dto.allDay, repeat },
+      dto.reminder,
+    );
     // (#248) 생략하면 [요청자] (D-131, D-133). 멤버 검사는 저장 트랜잭션 안에서. (#444) 'ALL' 은 지금 멤버 id 목록 (D-263)
     const resolver = await this.memberships.resolverFor(groupId);
     const participants = resolveParticipants(
@@ -469,9 +520,7 @@ export class EventsService {
         memo: dto.memo ?? null,
         creatorId: userId,
         ...(repeat ? { repeat, repeatUntil } : {}),
-        reminder,
-        remindAt: repeat ? null : remindAt(startsAt, dto.allDay, reminder),
-        reminderSetAt: new Date(),
+        ...reminder,
         participants,
         color: colorInput(dto.color) ?? null,
         lunarInput: dto.lunarInput ?? false,

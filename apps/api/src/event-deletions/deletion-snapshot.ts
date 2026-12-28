@@ -20,6 +20,8 @@ export interface DeletionLinks {
   importItems: { importId: number; uidHash: string }[];
   /** (#189) 이 일정을 정한 투표 (SetNull) */
   pollId: number | null;
+  /** (#587) 이 일정이 담기 사본이면 그 담기 행 (SetNull). 옛 보관에는 없다 */
+  savedCopyIds?: number[];
 }
 
 export interface DeletionSnapshot {
@@ -37,6 +39,8 @@ export interface DeletionSnapshot {
   reactions: Row[];
   /** EVENT: 공유 링크 행 (Cascade 로 지워진다) */
   shares: Row[];
+  /** (#587) EVENT: 그 링크들의 담기 행 (링크와 함께 Cascade). 옛 보관에는 없다 */
+  shareSaves?: Row[];
   links: DeletionLinks;
   /** 팀원 변경 알림 묶음에 한 일. PERSONAL 팀이거나 아무것도 안 했으면 null */
   push: ChangeRevert | null;

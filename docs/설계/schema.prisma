@@ -53,6 +53,8 @@ model User {
   todoListsEdited  TodoList[] @relation("TodoListEditor")
   todoItemsCreated TodoItem[] @relation("TodoItemCreator")
   todoItemsDone    TodoItem[] @relation("TodoItemDoneBy")
+  /// (#587) 내 달력에 담은 일정 공유
+  eventShareSaves EventShareSave[]
 }
 
 /// 소셜 로그인 제공자. DEV 는 개발 환경 전용(dev-login)
@@ -179,6 +181,8 @@ model Event {
   exceptions EventException[]
   /// (#274) 이 일정(회차)을 팀 밖에 보여주는 링크
   shares     EventShare[]
+  /// (#587) 이 일정이 공유를 담아 만든 사본이면 그 담기 행
+  shareSave EventShareSave?
 
   @@index([groupId, startsAt])
   @@index([groupId, endsAt])
@@ -243,10 +247,29 @@ model EventShare {
   group     Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
   event     Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  /// (#587) 이 링크를 내 달력에 담은 사람들
+  saves     EventShareSave[]
 
   @@index([eventId, occurrence])
   @@index([groupId])
   @@index([createdById])
+}
+
+/// (#587) 일정 공유를 내 달력에 담은 기록 (D-309). 한 사람이 한 링크에 한 행
+model EventShareSave {
+  id        Int      @id @default(autoincrement())
+  shareId   Int
+  userId    Int
+  /// 개인 달력에 만든 사본 일정. 지우면 null 이 되고 다시 담으면 새 사본을 잇는다
+  eventId   Int?     @unique
+  createdAt DateTime @default(now())
+
+  share EventShare @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event?     @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@unique([shareId, userId])
+  @@index([userId])
 }
 
 /// 기념일. 날짜만 가지며 D-day 계산은 클라이언트가 한다

@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import {
+  EVENT_EXCEPTION_SELECT,
+  toExceptionRow,
+} from '../events/event-rows.js';
+import { VISIBLE_EVENT_WHERE } from '../events/visible-event.js';
 import { Db, PrismaService } from '../prisma/prisma.service.js';
+import { resolveSharedOccurrence } from './share-rules.js';
 
 /** (#274) 일정 공유 링크 한 행 (D-181). occurrence 는 'YYYY-MM-DD' (KST), 한 번짜리는 null */
 export interface EventShareRow {
@@ -18,6 +24,19 @@ export interface EventShareRow {
 /** 링크로 찾은 행 + 팀 이름과 종류 */
 export interface EventShareWithGroup extends EventShareRow {
   group: { name: string; type: 'PERSONAL' | 'TEAM'; publicCode: string };
+}
+
+/** (#587) 새 소식 한 줄의 재료: 내가 만든 링크 하나를 담은 사람 수와 그 회차의 지금 값 */
+export interface SavedShareLine {
+  shareId: number;
+  count: number;
+  latestSavedAt: Date;
+  title: string;
+  startsAt: Date;
+  endsAt: Date;
+  allDay: boolean;
+  eventCode: string;
+  occurrence: string | null;
 }
 
 export interface EventShareCreateInput {
@@ -150,6 +169,93 @@ export class EventSharesRepository {
       },
     });
     return row && { ...toRow(row), group: row.group };
+  }
+
+  /** (#587) 이 링크를 담아 만든 내 사본이 남아 있으면 그 주소 코드 */
+  async findSavedCopy(
+    shareId: number,
+    userId: number,
+  ): Promise<{ groupCode: string; eventCode: string } | null> {
+    const row = await this.prisma.eventShareSave.findFirst({
+      where: { shareId, userId, event: VISIBLE_EVENT_WHERE },
+      select: {
+        event: {
+          select: {
+            publicCode: true,
+            group: { select: { publicCode: true } },
+          },
+        },
+      },
+    });
+    return row?.event
+      ? {
+          groupCode: row.event.group.publicCode,
+          eventCode: row.event.publicCode,
+        }
+      : null;
+  }
+
+  /**
+   * (#587) `sharerId` 가 이 팀에서 만든 링크 중 `since` 이후 남이 담은 것 (D-309). 끊기거나 만료된 링크도 센다.
+   * 숨긴 일정과 지금은 없는 회차는 뺀다. 새 소식 목록과 안 읽은 수가 같은 줄을 보도록 둘 다 이것을 쓴다
+   */
+  async listSavedLines(
+    groupId: number,
+    sharerId: number,
+    since: Date,
+  ): Promise<SavedShareLine[]> {
+    const others = { userId: { not: sharerId } };
+    const rows = await this.prisma.eventShare.findMany({
+      where: {
+        groupId,
+        createdById: sharerId,
+        event: VISIBLE_EVENT_WHERE,
+        saves: { some: { ...others, createdAt: { gte: since } } },
+      },
+      select: {
+        id: true,
+        occurrence: true,
+        saves: { where: others, select: { createdAt: true } },
+        event: {
+          select: {
+            publicCode: true,
+            title: true,
+            startsAt: true,
+            endsAt: true,
+            allDay: true,
+            repeat: true,
+            repeatUntil: true,
+            repeatAnchor: true,
+            exceptions: { select: EVENT_EXCEPTION_SELECT },
+          },
+        },
+      },
+    });
+    return rows.flatMap(({ id, occurrence, saves, event }) => {
+      const { publicCode, exceptions, repeatUntil, repeatAnchor, ...values } =
+        event;
+      const resolved = resolveSharedOccurrence(
+        {
+          ...values,
+          repeatUntil: repeatUntil && dbToDate(repeatUntil),
+          repeatAnchor: repeatAnchor && dbToDate(repeatAnchor),
+        },
+        exceptions.map(toExceptionRow),
+        occurrence && dbToDate(occurrence),
+      );
+      if (!resolved) return [];
+      return [
+        {
+          ...resolved,
+          shareId: id,
+          count: saves.length,
+          latestSavedAt: new Date(
+            Math.max(...saves.map((save) => save.createdAt.getTime())),
+          ),
+          eventCode: publicCode,
+        },
+      ];
+    });
   }
 
   /** 합류 트랜잭션 안에서 이 링크의 합류 수 +1 (이미 멤버면 부르지 않는다) */

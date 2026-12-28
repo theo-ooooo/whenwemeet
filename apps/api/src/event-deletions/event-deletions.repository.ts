@@ -58,6 +58,8 @@ export async function captureEventTx(
     logs,
     importItems,
     poll,
+    shareSaves,
+    savedCopies,
   ] = await Promise.all([
     tx.event.findUniqueOrThrow({ where: { id: eventId } }),
     tx.eventException.findMany({ where, orderBy: { id: 'asc' } }),
@@ -71,6 +73,8 @@ export async function captureEventTx(
       select: { importId: true, uidHash: true },
     }),
     tx.poll.findUnique({ where: { eventId }, select: { id: true } }),
+    tx.eventShareSave.findMany({ where: { share: { eventId } } }),
+    tx.eventShareSave.findMany({ where, select: { id: true } }),
   ]);
   return {
     ...emptySnapshot(),
@@ -80,10 +84,12 @@ export async function captureEventTx(
     rsvps,
     reactions,
     shares,
+    shareSaves,
     links: {
       eventLogIds: logs.map((row) => row.id),
       importItems,
       pollId: poll?.id ?? null,
+      savedCopyIds: savedCopies.map((row) => row.id),
     },
   };
 }
@@ -309,6 +315,7 @@ async function restoreEventTx(
   const userIds = [
     event.creatorId,
     ...snapshot.shares.map((row) => row.createdById),
+    ...(snapshot.shareSaves ?? []).map((row) => row.userId),
   ].filter((id): id is number => typeof id === 'number');
   const existing = new Set(
     userIds.length
@@ -358,8 +365,20 @@ async function restoreEventTx(
       data: shares as Prisma.EventShareCreateManyInput[],
       skipDuplicates: true,
     });
+  await restoreSavesTx(tx, snapshot.shareSaves ?? [], existing);
 
-  const { eventLogIds, importItems, pollId } = snapshot.links;
+  const {
+    eventLogIds,
+    importItems,
+    pollId,
+    savedCopyIds = [],
+  } = snapshot.links;
+  // (#587) 지운 것이 담기 사본이면 다시 잇는다. 그 사이 다시 담았으면 새 사본을 그대로 둔다
+  if (savedCopyIds.length)
+    await tx.eventShareSave.updateMany({
+      where: { id: { in: savedCopyIds }, eventId: null },
+      data: { eventId },
+    });
   if (eventLogIds.length)
     await tx.eventLog.updateMany({
       where: { id: { in: eventLogIds }, groupId, eventId: null },
@@ -376,6 +395,34 @@ async function restoreEventTx(
       data: { eventId },
     });
   return 'RESTORED';
+}
+
+/** (#587) 링크와 함께 지워진 담기 행. 탈퇴한 사람 것은 빼고, 그 사이 지운 사본은 잇지 않는다 */
+async function restoreSavesTx(
+  tx: Db,
+  rows: Row[],
+  existingUserIds: ReadonlySet<number>,
+): Promise<void> {
+  const saves = rows.filter((row) => existingUserIds.has(row.userId as number));
+  if (saves.length === 0) return;
+  const copyIds = saves
+    .map((row) => row.eventId)
+    .filter((id): id is number => typeof id === 'number');
+  const copies = new Set(
+    (
+      await tx.event.findMany({
+        where: { id: { in: copyIds } },
+        select: { id: true },
+      })
+    ).map((row) => row.id),
+  );
+  await tx.eventShareSave.createMany({
+    data: saves.map((row) => ({
+      ...row,
+      eventId: copies.has(row.eventId as number) ? row.eventId : null,
+    })) as Prisma.EventShareSaveCreateManyInput[],
+    skipDuplicates: true,
+  });
 }
 
 /** 되돌린 보관 행과 그 삭제의 DELETED 로그를 지운다 (새 소식에서 숨김) */

@@ -282,7 +282,9 @@ export type ActivityType =
   | "EVENT_RSVP"
   /** (#189) 약속 투표를 열었다 { pollId, code, title }, 시간을 정했다 (+ eventCode, startsAt, endsAt, allDay) */
   | "POLL_CREATED"
-  | "POLL_CLOSED";
+  | "POLL_CLOSED"
+  // (#587) 내가 만든 일정 공유를 담은 사람 수. 저장된 기록이 아니라 서버가 목록 때 만든다
+  | "EVENT_SAVED";
 
 /** (#190) 참석 여부 기록. occurrence 는 반복 회차만, 한 번짜리는 null */
 export type RsvpActivityPayload = {
@@ -315,11 +317,11 @@ export type ActivityNewsItem = {
   kind: "ACTIVITY";
   id: number;
   type: ActivityType;
-  /** 나간 사람, 탈퇴자는 기록 시점 이름 스냅샷 + 회색 */
-  actor: Member;
+  /** 나간 사람, 탈퇴자는 기록 시점 이름 스냅샷 + 회색. (#587) EVENT_SAVED 는 null (담은 사람은 수만) */
+  actor: Member | null;
   /** 기념일 3종의 대상. 삭제된 기념일이면 null */
   anniversaryId: number | null;
-  /** 기념일 3종 AnniversaryActivityPayload, 팀 이름 { from, to }, 가져오기 { count }, 멤버 3종 {} (#274 일정 링크 합류는 { via: "EVENT_SHARE" }) */
+  /** (#587) 담기 { count, title, startsAt, endsAt, allDay, eventCode, occurrence }. 기념일 3종 AnniversaryActivityPayload, 팀 이름 { from, to }, 가져오기 { count }, 멤버 3종 {} (#274 일정 링크 합류는 { via: "EVENT_SHARE" }) */
   payload: Partial<AnniversaryActivityPayload> & { from?: string; to?: string; count?: number; via?: string } & Partial<Omit<RsvpActivityPayload, "title">> &
     Partial<PollActivityPayload>;
   createdAt: string;
@@ -594,6 +596,8 @@ export type AdminFunnelSource = {
   signups: number;
   /** 소개 페이지는 null */
   joins: number | null;
+  /** (#587) 내 달력에 담기. 일정 공유만 값. 옛 API 는 없음 */
+  saves?: number | null;
   activated: number;
 };
 
@@ -656,8 +660,17 @@ export type EventSharePreview = {
   /** (#343) color: 일정 색. null(자동)이나 옛 API(없음)면 카드는 기본 강조색 */
   event: { title: string; startsAt: string; endsAt: string; allDay: boolean; repeat: Repeat | null; occurrence: string | null; color?: string | null };
   expiresAt: string;
-  viewer: { member: true; groupId: number; eventId: number; groupCode: string; eventCode: string; occurrence: string | null; date: string } | { member: false };
+  viewer:
+    | { member: true; groupId: number; eventId: number; groupCode: string; eventCode: string; occurrence: string | null; date: string }
+    // (#587) saved: 내 달력에 담아 둔 사본. 옛 API 는 없음
+    | { member: false; saved?: EventShareSaved | null };
 };
+
+/** (#587) 담아 둔 사본의 주소 */
+export type EventShareSaved = { groupCode: string; eventCode: string };
+
+/** (#587) POST /event-shares/:token/save. groupId 는 내 개인 달력 */
+export type EventShareSaveResult = EventShareSaved & { groupId: number; created: boolean };
 
 /** (#274) 일정 링크 합류 결과. 착지 정보 (#311 eventCode 로 `/events/<코드>`) */
 export type EventShareJoin = { group: GroupDetail; eventId: number; eventCode: string; occurrence: string | null; date: string };

@@ -529,8 +529,9 @@ ActivityNewsItem = { kind: 'ACTIVITY', id: number,
       | 'MEMBER_JOINED'|'MEMBER_LEFT'|'MEMBER_DELETED'|'GROUP_RENAMED'
       | 'EVENTS_IMPORTED'           // (#279)
       | 'EVENT_RSVP',               // (#190)
-      | 'POLL_CREATED'|'POLL_CLOSED',  // (#189)
-  actor: Member,                 // D-152: 지금 멤버 / 나간 사람은 스냅샷 이름 + 회색 / 탈퇴는 MEMBER_DELETED 만 스냅샷 이름
+      | 'POLL_CREATED'|'POLL_CLOSED'  // (#189)
+      | 'EVENT_SAVED',              // (#587) 저장하지 않고 목록 때 만든다
+  actor: Member|null,            // (#587) EVENT_SAVED 는 null. D-152: 지금 멤버 / 나간 사람은 스냅샷 이름 + 회색 / 탈퇴는 MEMBER_DELETED 만 스냅샷 이름
   anniversaryId: number|null,    // 기념일 3종의 대상. 기념일이 지워지면 null
   payload: ActivityPayload, createdAt, isNew }
 ActivityPayload =
@@ -541,6 +542,7 @@ ActivityPayload =
   | { eventId, eventCode, occurrence: 'YYYY-MM-DD'|null, title, startsAt, endsAt, allDay, status: Rsvp }   // EVENT_RSVP (#190). occurrence 는 반복 회차만
   | { pollId, code, title }                                     // POLL_CREATED (#189)
   | { pollId, code, title, eventId, eventCode, eventLogId, startsAt, endsAt, allDay }   // POLL_CLOSED (#189). 정한 후보
+  | { count, title, startsAt, endsAt, allDay, eventCode, occurrence }   // EVENT_SAVED (#587). count = 담은 사람 수
   | {}                                                           // 멤버 3종
 ```
 
@@ -562,6 +564,14 @@ ActivityPayload =
 - 웹 키는 `${kind}:${id}` (두 테이블 id 가 겹친다). 웹은 모르는 `kind`, `type` 을 거른다 (뒤의 #190, #189 종류)
 - `GroupSummary.unreadNewsCount` = EventLog 미확인 수 + GroupActivity 미확인 수 (`v` 와 무관, D-154). 미확인 = `createdAt > max(lastSeenAt, joinedAt)` (#297, D-180)
 - 기록 생성은 서버만. 오류 코드 추가 없음, `POST /news/seen` 그대로. 푸시 변화 없음 (합류 푸시 D-91 은 따로)
+
+**일정 담기 줄 `EVENT_SAVED` (#587, D-309)**
+
+- `GroupActivity` 에 쓰지 않는다. `EventShareSave` 를 읽어 `v=2` 목록 때 만든다. 그 표는 팀 전체가 보고 이름 스냅샷이 남기 때문이다
+- 보는 사람이 만든 이 팀의 공유 링크마다 한 줄. `id` = 공유 링크 번호(활동 기록 번호와 겹칠 수 있다), `createdAt` = 가장 최근에 담은 시각, `count` 에서 만든 사람 자신은 뺀다
+- 제목과 시각은 그 회차의 지금 값. 회차가 사라졌거나 숨긴 일정이면 줄을 뺀다. 끊기거나 만료된 링크의 담기도 보인다
+- 30일, 50건, `joinedAt`(D-22, D-180) 규칙은 다른 줄과 같다. `unreadNewsCount` 에는 새로 담긴 공유 수를 더한다
+- 담은 사람의 이름과 번호는 응답 어디에도 없다. 원본 일정을 지우면 공유와 함께 줄도 사라지고, 삭제를 되돌리면 다시 보인다
 
 ### 2.7 나가기 / 탈퇴 처리 순서
 
@@ -686,6 +696,7 @@ ImportItem   = { key: string,            // 64자 hex. 중복 방지 해시(uidH
 | DELETE | `/groups/:groupId/events/:eventId/share` | 멤버 | 쿼리 `occurrence?` | `{ data: { ok: true } }` 살아 있는 링크를 끊는다(없어도 200). 팀원 누구나 |
 | GET | `/event-shares/:token` | 선택 | - | `{ data: EventSharePreview }`. 토큰이 없거나 틀리거나 만료돼도 401 이 아니라 익명 (D-158 과 같은 선택 인증) |
 | POST | `/event-shares/:token/join` | 유저 | - | `{ data: { group: GroupDetail, eventId, eventCode, occurrence, date } }`. 멱등(이미 멤버면 그대로 200). (#311) `eventCode` 와 `group.publicCode` 로 `/events/<eventCode>?team=<groupCode>` 에 착지 |
+| POST | `/event-shares/:token/save` | 유저 | - | (#587) 200 `{ data: { groupId, groupCode, eventCode, created } }`. 합류 없이 내 개인 달력에 사본을 만든다. 없음, 만료, 끊김, 숨김, 회차 취소는 404 EVENT_SHARE_NOT_FOUND. 요청 제한은 합류와 같은 묶음 |
 
 ```ts
 EventShareLink    = { token, url, expiresAt }       // url = `${WEB_ORIGIN}/join/e/${token}`, token = 16바이트 base64url 22자
@@ -693,7 +704,8 @@ EventSharePreview = { groupName, memberCount,
                       sharer: { displayName } | null,  // 만든 사람의 팀 표시 이름 ?? 닉네임. 팀에 없으면 null. 사진 없음
                       event: { title, startsAt, endsAt, allDay, repeat, occurrence, color },  // 그 회차의 지금 값(예외 반영, 스냅샷 아님). (#343) color = 일정 색, null 이면 자동
                       expiresAt,
-                      viewer: { member: true, groupId, eventId, groupCode, eventCode, occurrence, date } | { member: false } }  // 유효한 토큰 + 멤버일 때만 id 와 (#311) 공개 코드
+                      viewer: { member: true, groupId, eventId, groupCode, eventCode, occurrence, date }
+                            | { member: false, saved: { groupCode, eventCode } | null } }  // 멤버일 때만 id 와 (#311) 공개 코드. (#587) saved = 담아 둔 사본이 남아 있을 때 그 주소, 비로그인은 null
 ```
 
 - `occurrence` 는 반복 일정에서 필수(`YYYY-MM-DD`, 실제 회차가 아니거나 취소된 회차면 400 VALIDATION_FAILED), 한 번짜리에서는 무시
@@ -703,6 +715,8 @@ EventSharePreview = { groupName, memberCount,
 - 비멤버 응답에는 메모, 참여자, 등록자, 프로필 사진, groupId, eventId 가 없다
 - `date` 는 그 회차가 지금 시작하는 KST 날짜 ("이 일정만" 으로 옮겼으면 옮긴 날). 웹은 `/events/<eventCode>?team=<groupCode>[&occurrence=]` 로 간다 (#311)
 - 합류는 `POST /groups/join` 과 같은 내부 함수(`GroupsService.joinGroup`: 색 배정, JOIN 알림, 새 소식). 새로 합류하면 `joinCount + 1` 과 새 소식 `MEMBER_JOINED { via: 'EVENT_SHARE' }` (D-185)
+- (#587, D-309) 담기: 사본에는 그 회차의 제목, 시작, 끝, 종일만 넣는다(반복 없음). 메모, 장소, 색, 참여자는 옮기지 않는다. 참여자와 등록자는 요청자, 알림은 요청자의 기본 알림(D-304). 원본을 고치거나 지워도 사본은 그대로다
+- (#587) 담기는 멱등이다. `EventShareSave (shareId, userId)` 가 유일하고, 다시 담으면 있는 사본을 `created: false` 로 준다. 사본을 지웠으면 새로 만들어 같은 행에 잇는다. 그 행을 잠근 채 한 트랜잭션에서 만들어 동시 요청에도 일정은 하나다
 - 토큰 대조는 대소문자를 구분한다 (열 정렬은 ci 라 서비스가 다시 맞춘다). Sentry 는 `/join/e/<token>`, `/event-shares/<token>` 경로를 지운다
 
 ### 2.11 할 일 목록 (#276, 설계 `할일-목록.md`, D-206 ~ D-210)
@@ -963,7 +977,7 @@ AdminStats = { range: 7 | 30, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' /* KST, to = 
                totals: { users, teams /* TEAM */, personalCalendars, events, notices /* 게시된 것 */, openReports, activeUsers /* 기간 */, signupsInRange, assistantMessagesInRange },
                platforms: { ios, android, web, unknown },
                funnel: { countedSince: 'YYYY-MM-DD' | null /* FunnelDaily 의 가장 이른 날 */,
-                         sources: { source: 'INVITE' | 'EVENT_SHARE' | 'WELCOME', views, logins, signups, joins: number | null, activated }[] /* 늘 이 순서 3줄, 없으면 0 */ } }
+                         sources: { source: 'INVITE' | 'EVENT_SHARE' | 'WELCOME', views, logins, signups, joins: number | null, saves: number | null, activated }[] /* 늘 이 순서 3줄, 없으면 0 */ } }
 ```
 
 - 날짜는 KST 달력 날짜. `signups` = 그날 가입, `activeUsers` = `UserClient.lastSeenAt` 이 그날인 서로 다른 사람(기종마다 마지막 접속만 남으므로 "그날이 마지막 접속인 사람", 지난 날일수록 적다), 볼까는 `AssistantUsage` 의 그날 합계와 행 수
@@ -974,8 +988,11 @@ AdminStats = { range: 7 | 30, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' /* KST, to = 
 
 - `views`, `logins`: `FunnelDaily` 의 기간 합(2.20). 횟수이고 사람 수가 아니다
 - 링크 합류: `GroupActivity` 의 `MEMBER_JOINED`(actorId 있음, 기간 첫날 KST 자정부터). `payload.via = 'EVENT_SHARE'` 면 `EVENT_SHARE`, 아니면 `INVITE`. 같은 사람의 같은 팀 합류는 기간 안 첫 번째 하나
-  - `joins` = 그 수(기존 사용자 포함), `signups` = 그중 합류 전 24시간 안에 가입한 서로 다른 사람, `activated` = 합류 뒤 7일 안에 그 사람이 그 팀에 일정을 추가한(`EventLog` `CREATED`) 합류 수
-- `WELCOME`: `joins` 는 null. `signups` = 기간 안 가입자 중 가입 뒤 24시간 안에 `MEMBER_JOINED` 가 없는 사람(앱에서 바로 가입한 사람 포함), `activated` = 그중 가입 뒤 7일 안에 어느 달력에든(개인 달력 포함) 일정을 추가한 사람
+  - `joins` = 그 수(기존 사용자 포함), `activated` = 합류 뒤 7일 안에 그 사람이 그 팀에 일정을 추가한(`EventLog` `CREATED`) 합류 수
+- (#587) 담기: `saves` = `EventShareSave.createdAt` 이 기간 안인 수. `EVENT_SHARE` 만 값이 있고 다른 줄은 null
+- `signups`: 가입 뒤 24시간 안의 첫 링크 합류나 담기 하나를 그 사람의 출처로 삼아 한 번만 센다. 담기는 `EVENT_SHARE`, 합류는 위 `via` 규칙
+- `WELCOME`: `joins` 는 null. `signups` = 기간 안 가입자 중 가입 뒤 24시간 안에 `MEMBER_JOINED` 도 담기도 없는 사람(앱에서 바로 가입한 사람 포함), `activated` = 그중 가입 뒤 7일 안에 어느 달력에든(개인 달력 포함) 일정을 추가한 사람
+- (#587) 담기로 생긴 사본의 `CREATED` 는 일정 추가로 세지 않는다. 사본을 지우면 그 기록과의 연결이 끊겨 구분하지 못한다
 - ICS 가져오기는 `EventLog` 를 남기지 않아 일정 추가로 세지 않는다. 탈퇴한 사람, 삭제된 팀의 기록은 빠진다
 - 최근 7일 안의 합류, 가입은 아직 7일이 지나지 않아 `activated` 가 더 늘 수 있다
 
@@ -1019,6 +1036,7 @@ AdminStats = { range: 7 | 30, from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' /* KST, to = 
 | 일정 색 (#343) | `EventInput.color`, `Event.color`, `EventSharePreview.event.color` |
 | 음력으로 넣은 일정 (#566) | `EventInput.lunarInput`, `Event.lunarInput`, 볼까 `eventDraft.draft.lunarInput` |
 | 일정 카드 공유 (#274) | 2.10 전부 |
+| 공유받은 일정 담기 (#587) | `POST /event-shares/:token/save`, `viewer.saved`, `EVENT_SAVED`(2.6), `saves`(2.19) |
 | ICS 파일로 일정 가져오기 (#279) | `POST /groups/:id/imports/preview`, `POST /groups/:id/imports` (2.9) |
 | 팀 공유 할 일 목록 (#276) | 2.11 전부 |
 | 외부 캘린더 구독 (#193) | 2.12 전부 |

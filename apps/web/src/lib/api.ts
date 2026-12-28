@@ -109,9 +109,9 @@ export async function api<T>(
 /** (#197) 위젯 스냅샷을 다시 만들 때 window 에 쏘는 이벤트 */
 export const WIDGET_DIRTY_EVENT = "wwm:widget-dirty";
 
-/** 위젯 내용(팀 목록, 이름, 내 색, 일정, 기념일)에 닿는 변경 경로: /groups 아래 전부 (합류, 나가기, 팀 만들기 포함) */
+/** 위젯 내용(팀 목록, 이름, 내 색, 일정, 기념일)에 닿는 변경 경로: /groups 아래 전부 (합류, 나가기, 팀 만들기 포함), (#587) 일정 담기 */
 export function isWidgetPath(path: string): boolean {
-  return path === "/groups" || path.startsWith("/groups/") || path.startsWith("/groups?");
+  return path === "/groups" || path.startsWith("/groups/") || path.startsWith("/groups?") || /^\/event-shares\/[^/]+\/save$/.test(path);
 }
 
 /**

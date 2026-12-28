@@ -56,8 +56,13 @@ export interface FunnelStepCount {
 export interface LinkJoinCount {
   source: Exclude<FunnelSource, 'WELCOME'>;
   joins: number;
-  signups: number;
   activated: number;
+}
+
+/** (#585, #587) 링크로 온 새 가입자 수 (D-307, D-309) */
+export interface LinkSignupCount {
+  source: Exclude<FunnelSource, 'WELCOME'>;
+  signups: number;
 }
 
 /** (#585) 링크 없이 시작한 가입자 수 (D-307) */
@@ -129,15 +134,13 @@ export class AdminStatsRepository {
 
   /**
    * (#585) 기간 안 링크 합류 (GroupActivity MEMBER_JOINED, payload.via 가 EVENT_SHARE 면 일정 공유, 아니면 초대).
-   * 같은 사람의 같은 팀 재합류는 기간 안 첫 합류 하나만. signups = 합류 전 24시간 안에 가입한 사람,
-   * activated = 합류 뒤 7일 안에 그 팀에 그 사람이 일정을 추가한(EventLog CREATED) 합류
+   * 같은 사람의 같은 팀 재합류는 기간 안 첫 합류 하나만. activated = 합류 뒤 7일 안에 그 팀에 그 사람이 일정을 추가한(EventLog CREATED) 합류
    */
   async linkJoins(from: Date): Promise<LinkJoinCount[]> {
     const rows = await this.prisma.$queryRaw<
       {
         source: LinkJoinCount['source'];
         joins: unknown;
-        signups: unknown;
         activated: unknown;
       }[]
     >`
@@ -149,23 +152,52 @@ export class AdminStatsRepository {
         WHERE type = 'MEMBER_JOINED' AND actorId IS NOT NULL AND createdAt >= ${from}
       )
       SELECT j.source, COUNT(*) AS joins,
-        COUNT(DISTINCT IF(u.createdAt BETWEEN DATE_SUB(j.createdAt, INTERVAL 24 HOUR) AND j.createdAt, u.id, NULL)) AS signups,
         SUM(EXISTS(SELECT 1 FROM \`EventLog\` l WHERE l.groupId = j.groupId AND l.actorId = j.actorId AND l.action = 'CREATED'
           AND l.createdAt BETWEEN j.createdAt AND DATE_ADD(j.createdAt, INTERVAL 7 DAY))) AS activated
-      FROM ranked j JOIN \`User\` u ON u.id = j.actorId
+      FROM ranked j
       WHERE j.nth = 1
       GROUP BY j.source`;
     return rows.map((r) => ({
       source: r.source,
       joins: num(r.joins),
-      signups: num(r.signups),
       activated: num(r.activated),
     }));
   }
 
   /**
-   * (#585) 기간 안 가입자 중 가입 뒤 24시간 안에 팀 합류가 없는 사람(소개 페이지 줄, 앱에서 바로 가입한 사람 포함).
-   * activated = 그중 가입 뒤 7일 안에 어느 달력에든 일정을 추가한 사람
+   * (#587) 링크로 온 새 가입자. 가입 뒤 24시간 안의 링크 합류와 담기 중 가장 이른 것 하나가 그 사람의 출처다 (D-309).
+   * 담기는 늘 EVENT_SHARE
+   */
+  async linkSignups(from: Date): Promise<LinkSignupCount[]> {
+    const rows = await this.prisma.$queryRaw<
+      { source: LinkSignupCount['source']; signups: unknown }[]
+    >`
+      WITH touch AS (
+        SELECT actorId AS userId, createdAt,
+          IF(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.via')) = 'EVENT_SHARE', 'EVENT_SHARE', 'INVITE') AS source
+        FROM \`GroupActivity\`
+        WHERE type = 'MEMBER_JOINED' AND actorId IS NOT NULL AND createdAt >= ${from}
+        UNION ALL
+        SELECT userId, createdAt, 'EVENT_SHARE' AS source FROM \`EventShareSave\` WHERE createdAt >= ${from}
+      ), attributed AS (
+        SELECT t.source, ROW_NUMBER() OVER (PARTITION BY t.userId ORDER BY t.createdAt, t.source) AS nth
+        FROM touch t JOIN \`User\` u ON u.id = t.userId
+        WHERE u.createdAt BETWEEN DATE_SUB(t.createdAt, INTERVAL 24 HOUR) AND t.createdAt
+      )
+      SELECT source, COUNT(*) AS signups FROM attributed WHERE nth = 1 GROUP BY source`;
+    return rows.map((r) => ({ source: r.source, signups: num(r.signups) }));
+  }
+
+  /** (#587) 기간 안 "내 달력에 담기" 수 (EventShareSave.createdAt) */
+  async shareSaves(from: Date): Promise<number> {
+    const [row] = await this.prisma.$queryRaw<{ n: unknown }[]>`
+      SELECT COUNT(*) AS n FROM \`EventShareSave\` WHERE createdAt >= ${from}`;
+    return num(row.n);
+  }
+
+  /**
+   * (#585) 기간 안 가입자 중 가입 뒤 24시간 안에 팀 합류도 (#587) 담기도 없는 사람(소개 페이지 줄, 앱에서 바로 가입한 사람 포함).
+   * activated = 그중 가입 뒤 7일 안에 어느 달력에든 스스로 일정을 추가한 사람 (담기로 생긴 사본의 기록은 세지 않는다)
    */
   async directSignups(from: Date): Promise<DirectSignupCount> {
     const [row] = await this.prisma.$queryRaw<
@@ -173,11 +205,14 @@ export class AdminStatsRepository {
     >`
       SELECT COUNT(*) AS signups,
         COALESCE(SUM(EXISTS(SELECT 1 FROM \`EventLog\` l WHERE l.actorId = u.id AND l.action = 'CREATED'
-          AND l.createdAt BETWEEN u.createdAt AND DATE_ADD(u.createdAt, INTERVAL 7 DAY))), 0) AS activated
+          AND l.createdAt BETWEEN u.createdAt AND DATE_ADD(u.createdAt, INTERVAL 7 DAY)
+          AND NOT EXISTS(SELECT 1 FROM \`EventShareSave\` c WHERE c.eventId = l.eventId))), 0) AS activated
       FROM \`User\` u
       WHERE u.createdAt >= ${from}
         AND NOT EXISTS(SELECT 1 FROM \`GroupActivity\` a WHERE a.actorId = u.id AND a.type = 'MEMBER_JOINED'
-          AND a.createdAt <= DATE_ADD(u.createdAt, INTERVAL 24 HOUR))`;
+          AND a.createdAt <= DATE_ADD(u.createdAt, INTERVAL 24 HOUR))
+        AND NOT EXISTS(SELECT 1 FROM \`EventShareSave\` s WHERE s.userId = u.id
+          AND s.createdAt <= DATE_ADD(u.createdAt, INTERVAL 24 HOUR))`;
     return { signups: num(row.signups), activated: num(row.activated) };
   }
 

@@ -266,6 +266,9 @@ export type ActivityRow = {
 /** (#585) day 는 KST 'YYYY-MM-DD' */
 export type FunnelDailyRow = { day: string; source: FunnelSource; step: FunnelStep; count: number };
 
+/** (#587) 일정 담기. sourceEventId 의 작성자가 링크를 만든 사람이라고 본다. copyId 는 담은 사람 개인 달력의 사본 */
+export type EventShareSaveRow = { sourceEventId: number; userId: number; copyId: number; createdAt: string };
+
 export type Store = {
   users: UserRow[];
   groups: GroupRow[];
@@ -309,6 +312,8 @@ export type Store = {
   reports?: ReportRow[];
   /** (#585) 로그인 전 열람, 로그인 누름의 하루 합계. 없으면 빈 목록 */
   funnel?: FunnelDailyRow[];
+  /** (#587) 없으면 빈 목록 */
+  saves?: EventShareSaveRow[];
   seq: number;
 };
 
@@ -352,6 +357,8 @@ export const TEAM_INVITE_CODE = "WM7K2Q";
 /** (#248) 참여자 화면 확인용 4인 팀 (엄마, 아빠 포함) */
 export const FAMILY_ID = 4;
 export const MOM_ID = 3;
+/** (#587) 엄마의 개인 달력. 합류 없이 담기를 확인할 사용자 */
+const MOM_PERSONAL_ID = 5;
 export const DAD_ID = 4;
 
 /** (#311) 목 공개 코드. 실제 API 는 랜덤 소문자 영숫자 8자, 목은 id 로 정해지는 8자 ("team2xxx", "evnt12xx") */
@@ -423,6 +430,7 @@ export function buildStore(): Store {
     { id: TEAM_ID, type: "TEAM", name: "우리 둘", inviteCode: TEAM_INVITE_CODE, createdAt: hoursAgo(24 * 38) },
     { id: OTHER_PERSONAL_ID, type: "PERSONAL", name: "내 달력", inviteCode: null, createdAt: hoursAgo(24 * 38) },
     { id: FAMILY_ID, type: "TEAM", name: "우리 가족", inviteCode: "FAM4ZK", createdAt: hoursAgo(24 * 30) },
+    { id: MOM_PERSONAL_ID, type: "PERSONAL", name: "내 달력", inviteCode: null, createdAt: hoursAgo(24 * 30) },
   ];
 
   const memberships: MembershipRow[] = [
@@ -432,6 +440,7 @@ export function buildStore(): Store {
     { userId: OTHER_ID, groupId: OTHER_PERSONAL_ID, color: "#F2994A", displayName: null, joinedAt: hoursAgo(24 * 38), lastSeenAt: null },
     { userId: ME_ID, groupId: FAMILY_ID, color: "#F26D6D", displayName: null, joinedAt: hoursAgo(24 * 30), lastSeenAt: hoursAgo(2) },
     { userId: MOM_ID, groupId: FAMILY_ID, color: "#6FCF97", displayName: null, joinedAt: hoursAgo(24 * 29), lastSeenAt: null },
+    { userId: MOM_ID, groupId: MOM_PERSONAL_ID, color: "#6FCF97", displayName: null, joinedAt: hoursAgo(24 * 30), lastSeenAt: null },
     { userId: DAD_ID, groupId: FAMILY_ID, color: "#56CCF2", displayName: null, joinedAt: hoursAgo(24 * 29), lastSeenAt: null },
     { userId: OTHER_ID, groupId: FAMILY_ID, color: "#F2994A", displayName: null, joinedAt: hoursAgo(24 * 28), lastSeenAt: null },
   ];
@@ -988,6 +997,8 @@ export function buildStore(): Store {
     appReleases,
     adminLogs: [],
     reports,
+    // (#587) 내 "치과"를 한 사람이 담아 둠 (새 소식 "1명이 ... 담았어요" 확인용). 사본은 만들지 않는다
+    saves: [{ sourceEventId: 2, userId: MOM_ID, copyId: 0, createdAt: hoursAgo(5) }],
     seq: 100,
   };
 }

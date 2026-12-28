@@ -64,7 +64,7 @@ export class EventShareLinksController {
   }
 }
 
-/** (#274) 받는 쪽: 공개 미리보기(선택 인증)와 합류 */
+/** (#274) 받는 쪽: 공개 미리보기(선택 인증), 합류, (#587) 담기 */
 @Controller('event-shares')
 export class EventSharesController {
   constructor(private readonly shares: EventSharesService) {}
@@ -85,5 +85,13 @@ export class EventSharesController {
   @RateLimit('inviteJoin')
   join(@CurrentUser() user: AuthUser, @Param('token') token: string) {
     return this.shares.join(user.id, token);
+  }
+
+  /** (#587) 합류 없이 내 개인 달력에 담기. 다시 담아도 200 (멱등) */
+  @Post(':token/save')
+  @HttpCode(200)
+  @RateLimit('inviteJoin')
+  save(@CurrentUser() user: AuthUser, @Param('token') token: string) {
+    return this.shares.save(user.id, token);
   }
 }

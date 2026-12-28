@@ -239,7 +239,7 @@ describe('일정 카드 공유 (e2e)', () => {
         color: null,
       },
       expiresAt: link.expiresAt,
-      viewer: { member: false },
+      viewer: { member: false, saved: null },
     });
     expect(JSON.stringify(res.body)).not.toMatch(
       /안건|memo|participants|creator|groupId|eventId/,
@@ -294,7 +294,7 @@ describe('일정 카드 공유 (e2e)', () => {
         .get(`/v1/event-shares/${link.token}`)
         .set(headers)
         .expect(200);
-      expect(res.body.data.viewer).toEqual({ member: false });
+      expect(res.body.data.viewer).toEqual({ member: false, saved: null });
     }
     const member = await api(app)
       .get(`/v1/event-shares/${link.token}`)
