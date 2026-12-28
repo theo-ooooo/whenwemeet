@@ -59,6 +59,7 @@ Project > Settings
 
 ## 5. 공유 미리보기 (Open Graph, #154)
 - 이미지는 Next 서버가 그린다 (#159, `next/og` ImageResponse, nodejs 런타임). 사이트 기본은 route handler `apps/web/src/app/og/route.tsx` (`https://whenwemeet.day/og`, 하루 캐시), 초대 화면 `/join/<코드>` 는 `app/og/join/[code]/route.tsx` (`https://whenwemeet.day/og/join/<코드>`) 가 팀 이름, 멤버 수를 넣어 그린다 (공개 API `GET /v1/invites/<코드>` 를 2.5초 안에 못 받거나 코드가 없으면 일반 초대 카드). 초대 이미지 응답은 `Cache-Control: s-maxage=300`(일반 카드는 60)
+- 변환기는 `renderer: "sharp"` 로 지정한다 (#643, D-310). Next 를 올린 뒤에는 캐시에 없는 주소(`/og/join/<아무 코드>`)의 응답 시간을 잰다. 몇 초를 넘으면 카카오톡 카드에 이미지가 안 뜬다
 - 초대 화면 `og:title` 은 "<팀 이름> 팀에 초대받았어요 - 언제볼까" (실패하면 "초대받았어요")
 - 그림은 `app/_og/card.tsx`, 글꼴은 `app/_og/fonts/Pretendard-*.otf` (SIL OFL, `next.config.ts outputFileTracingIncludes` 로 함수에 포함). 팀 이름에 이모지가 있으면 next/og 가 Twemoji 를 CDN 에서 받아 그린다
 - (#204) 메타데이터 파일 규칙(`app/opengraph-image.tsx`)을 쓰지 않는다. 그 규칙은 하위 모든 페이지 함수에 글꼴과 `@vercel/og` 를 끌어들여 페이지 함수가 약 24MB 커졌다. og:image 주소는 `lib/site.ts` 의 `SITE_OG_IMAGE`, `inviteOgImage(code)` 로 `layout.tsx`, `join/[code]/page.tsx` 의 metadata 에 직접 단다. 옛 주소 `/opengraph-image`, `/twitter-image`, `/join/<코드>/opengraph-image`, `/join/<코드>/twitter-image` 는 `next.config.ts redirects` 가 새 주소로 308. 함수 크기 기준선은 [번들.md](./번들.md)

@@ -178,7 +178,6 @@ function CalendarScreen({ now, team }: { now: Date; team: string }) {
                             color: chip.c.ink,
                             fontSize: 9,
                             fontWeight: 500,
-                            overflow: "hidden",
                             whiteSpace: "nowrap",
                           }}
                         >
@@ -216,7 +215,8 @@ function CalendarScreen({ now, team }: { now: Date; team: string }) {
   );
 }
 
-/** 휴대폰 틀. 화면은 그림 아래로 잘려 나가게 길게 둔다 */
+/** 휴대폰 틀. 화면은 그림 아래로 잘려 나가게 길게 둔다.
+ *  overflow: hidden 은 하나마다 전체 크기 마스크를 그려 몇 초씩 느려지므로, 캔버스가 잘라 주는 곳에는 쓰지 않는다 (#643) */
 function Phone({ now, team }: { now: Date; team: string }) {
   const PAD = 11;
   return (
@@ -231,7 +231,7 @@ function Phone({ now, team }: { now: Date; team: string }) {
         boxShadow: "0 40px 80px -30px rgba(25, 31, 40, 0.45)",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", width: SCREEN_W, height: 640, borderRadius: 50, overflow: "hidden", background: C.bg }}>
+      <div style={{ display: "flex", flexDirection: "column", width: SCREEN_W, height: 640, borderRadius: 50, background: C.bg }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 64, padding: "0 34px 0 40px", position: "relative" }}>
           <span style={{ fontSize: 17, fontWeight: 700, color: "#111111" }}>9:41</span>
           <div style={{ position: "absolute", left: (SCREEN_W - 92) / 2, top: 16, width: 92, height: 27, borderRadius: 14, background: "#000000" }} />
@@ -289,7 +289,6 @@ export function OgFrame({ children, now, team = "우리 둘" }: { children: Reac
         position: "relative",
         background: C.tile,
         fontFamily: "Pretendard",
-        overflow: "hidden",
       }}
     >
       <div style={{ position: "absolute", right: 96, top: 58, display: "flex" }}>
