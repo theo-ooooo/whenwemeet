@@ -67,6 +67,8 @@ describe('EventSharesService (#274)', () => {
       groups as never,
       memberships as never,
       config,
+      {} as never,
+      {} as never,
     );
     groupsRepo.findType.mockResolvedValue({ type: 'TEAM' });
     events.findInGroup.mockResolvedValue(EVENT);

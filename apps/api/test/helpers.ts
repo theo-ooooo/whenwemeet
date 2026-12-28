@@ -109,6 +109,7 @@ export async function resetDb(app: TestApp): Promise<void> {
   await prisma.groupActivity.deleteMany();
   await prisma.eventDeletion.deleteMany();
   await prisma.calendarFeed.deleteMany();
+  await prisma.eventShareSave.deleteMany();
   await prisma.eventShare.deleteMany();
   await prisma.eventImportItem.deleteMany();
   await prisma.eventImport.deleteMany();

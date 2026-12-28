@@ -5,6 +5,7 @@ import {
   type DirectSignupCount,
   type FunnelStepCount,
   type LinkJoinCount,
+  type LinkSignupCount,
   type PlatformCounts,
   type StatsTotals,
 } from './admin-stats.repository.js';
@@ -39,6 +40,8 @@ export interface FunnelSourceStats {
   signups: number;
   /** 팀 합류 (기존 사용자 포함). 소개 페이지는 null */
   joins: number | null;
+  /** (#587) 내 달력에 담기. 일정 공유만, 다른 곳은 null */
+  saves: number | null;
   /** 7일 안에 일정을 추가한 수. 링크는 합류 기준, 소개 페이지는 가입 기준 */
   activated: number;
 }
@@ -55,6 +58,8 @@ export function funnelRows(
   steps: FunnelStepCount[],
   joins: LinkJoinCount[],
   direct: DirectSignupCount,
+  signups: LinkSignupCount[],
+  saves: number,
 ): FunnelSourceStats[] {
   return FUNNEL_SOURCES.map((source) => {
     const count = (step: FunnelStepCount['step']) =>
@@ -65,13 +70,15 @@ export function funnelRows(
         ...front,
         signups: direct.signups,
         joins: null,
+        saves: null,
         activated: direct.activated,
       };
     const link = joins.find((j) => j.source === source);
     return {
       ...front,
-      signups: link?.signups ?? 0,
+      signups: signups.find((s) => s.source === source)?.signups ?? 0,
       joins: link?.joins ?? 0,
+      saves: source === 'EVENT_SHARE' ? saves : null,
       activated: link?.activated ?? 0,
     };
   });
@@ -163,6 +170,8 @@ export class AdminStatsService {
       steps,
       joins,
       direct,
+      linkSignups,
+      saves,
     ] = await Promise.all([
       this.repo.signupsByDay(fromAt),
       this.repo.activeByDay(fromAt),
@@ -173,6 +182,8 @@ export class AdminStatsService {
       this.repo.funnelSteps(days[0]),
       this.repo.linkJoins(fromAt),
       this.repo.directSignups(fromAt),
+      this.repo.linkSignups(fromAt),
+      this.repo.shareSaves(fromAt),
     ]);
     const countOf = (rows: { day: string; count: number }[]) =>
       new Map(rows.map((r) => [r.day, r.count]));
@@ -200,7 +211,10 @@ export class AdminStatsService {
         assistantMessagesInRange: sum((d) => d.assistantMessages),
       },
       platforms,
-      funnel: { countedSince, sources: funnelRows(steps, joins, direct) },
+      funnel: {
+        countedSince,
+        sources: funnelRows(steps, joins, direct, linkSignups, saves),
+      },
     };
   }
 }
