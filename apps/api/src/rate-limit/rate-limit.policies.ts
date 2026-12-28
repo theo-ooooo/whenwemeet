@@ -24,7 +24,8 @@ export type RateLimitPolicy =
   | 'placeSearch'
   | 'placeResolve'
   | 'assistant'
-  | 'report';
+  | 'report'
+  | 'funnel';
 
 export const RATE_LIMIT_POLICIES: Record<
   RateLimitPolicy,
@@ -58,6 +59,8 @@ export const RATE_LIMIT_POLICIES: Record<
   assistant: [{ scope: 'user', limit: 10, windowSec: 60 }],
   // (#536) 신고하기. 사용자당 하루 10번 (D-289). 접수 중인 같은 대상의 다시 신고(200)도 센다
   report: [{ scope: 'user', limit: 10, windowSec: 86_400 }],
+  // (#585) 로그인 전 열람, 로그인 누름 세기. 비로그인 경로라 IP 기준
+  funnel: [{ scope: 'ip', limit: 60, windowSec: 60 }],
 };
 
 /** 모든 요청의 기본 한도. 유효한 JWT 면 사용자 기준, 아니면 IP 기준 (같은 IP 의 여러 사용자가 한도를 나눠 쓰지 않게) */

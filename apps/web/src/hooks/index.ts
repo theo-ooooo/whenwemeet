@@ -96,6 +96,7 @@ export { useUpdateStartCalendar } from "./useUpdateStartCalendar";
 export { useUpdateBirthday } from "./useUpdateBirthday";
 export { useUpdateDefaultReminders } from "./useUpdateDefaultReminders";
 export { useCloseInviteNudge } from "./useCloseInviteNudge";
+export { useFunnelCount } from "./useFunnelCount";
 export { useUpdateLunarDisplay } from "./useUpdateLunarDisplay";
 export { useUploadAvatar } from "./useUploadAvatar";
 export { useDeleteAvatar } from "./useDeleteAvatar";

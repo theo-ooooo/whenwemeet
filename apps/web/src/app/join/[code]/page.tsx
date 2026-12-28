@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { cache } from "react";
 import { Symbol } from "@/components/Logo";
+import { FunnelProbe } from "@/components/FunnelProbe";
 import { JoinLoginActions } from "@/components/JoinLoginActions";
 import { OpenInApp } from "@/components/OpenInApp";
 import { Button } from "@/components/ui";
@@ -136,7 +137,9 @@ export default async function JoinPage({
             {loggedIn ? (
               <JoinButton code={code} auto={autoJoin} />
             ) : (
-              <JoinLoginActions next={joinAutoNext(code, by)} appleEnabled={appleEnabled} appGuess={appGuess} emailEnabled={webEmailEnabled()} />
+              <FunnelProbe source="INVITE" loginSelector="a, button">
+                <JoinLoginActions next={joinAutoNext(code, by)} appleEnabled={appleEnabled} appGuess={appGuess} emailEnabled={webEmailEnabled()} />
+              </FunnelProbe>
             )}
             <OpenInApp plan={appOpen} />
           </div>

@@ -6,7 +6,7 @@ import { ME_ID } from "./fixtures";
 import { mockEmailLogin } from "./email-login";
 import { mockAssistantMessage, type MockCall } from "./assistant";
 import { err, ok, store, type AuthedReq, type Ctx, type GroupReq, type MockResult, type Req } from "./routes/shared";
-import { eventShareRoute, inviteRoute } from "./routes/public";
+import { eventShareRoute, funnelRoute, inviteRoute } from "./routes/public";
 import { meRoutes } from "./routes/me";
 import { groupDetailRoute, groupsRoute, inviteCodeRoute, joinRoute, membershipRoute } from "./routes/groups";
 import { placeResolveRoute, placeSearchRoute } from "./routes/places";
@@ -74,7 +74,7 @@ export function mockHandle(ctx: Ctx): MockResult {
 
   const req: Req = { s, ctx, method, path, seg, query, body, handle: mockHandle };
 
-  for (const route of [inviteRoute, eventShareRoute, noticePublicRoute, appVersionPublicRoute]) {
+  for (const route of [inviteRoute, eventShareRoute, funnelRoute, noticePublicRoute, appVersionPublicRoute]) {
     const r = route(req);
     if (r) return r;
   }

@@ -211,6 +211,25 @@ export function reportsRoute(req: AuthedReq): MockResult | null {
   return null;
 }
 
+/** (#585) 열람, 로그인 누름은 목 상태의 합. 가입, 합류, 일정은 화면 확인용 고정값(기간에 비례) */
+function mockFunnel(s: Store, fromDay: string, range: 7 | 30) {
+  const rows = s.funnel ?? [];
+  const sum = (source: string, step: string) => rows.filter((r) => r.source === source && r.step === step && r.day >= fromDay).reduce((n, r) => n + r.count, 0);
+  const weeks = range === 7 ? 1 : 4;
+  const line = <S extends "INVITE" | "EVENT_SHARE" | "WELCOME">(source: S, signups: number, joins: number | null, activated: number) => ({
+    source,
+    views: sum(source, "VIEW"),
+    logins: sum(source, "LOGIN"),
+    signups: signups * weeks,
+    joins: joins === null ? null : joins * weeks,
+    activated: activated * weeks,
+  });
+  return {
+    countedSince: rows.reduce<string | null>((min, r) => (min === null || r.day < min ? r.day : min), null),
+    sources: [line("INVITE", 8, 11, 6), line("EVENT_SHARE", 2, 3, 1), line("WELCOME", 9, null, 4)],
+  };
+}
+
 /** 목 KST 날짜 */
 const kstDay = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
 
@@ -266,5 +285,6 @@ export function mockStats(s: Store, range: 7 | 30) {
       web: s.users.filter((u) => has(u.id, "web") || (none(u.id) && !u.lastAppLoginAt)).length,
       unknown: s.users.filter((u) => none(u.id) && Boolean(u.lastAppLoginAt)).length,
     },
+    funnel: mockFunnel(s, days[0], range),
   };
 }

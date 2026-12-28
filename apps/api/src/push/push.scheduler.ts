@@ -27,6 +27,8 @@ import { WeeklyPlanner } from './weekly-planner.js';
 export const TICK_MS = 30_000;
 /** 임대 길이 */
 export const LEASE_MS = 60_000;
+/** (#627) 틱이 이만큼 이어서 실패하면 Sentry 로 보낸다. 그 전 실패는 로그만 (D-308) */
+export const REPORT_AFTER_FAILURES = 3;
 /** 종료 때 진행 중 틱을 기다리는 상한 */
 const SHUTDOWN_WAIT_MS = 10_000;
 /** 발송 기록 보존 (D-99) */
@@ -81,6 +83,8 @@ export class PushScheduler implements OnModuleInit, OnModuleDestroy {
   readonly holder: string = randomUUID();
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<TickResult> | null = null;
+  /** (#627) 이어진 실패 수. 끝까지 돈 틱만 0 으로 되돌린다 (임대를 못 얻은 틱은 복구 근거가 아니다) */
+  private failures = 0;
 
   constructor(
     private readonly config: ConfigService,
@@ -133,10 +137,16 @@ export class PushScheduler implements OnModuleInit, OnModuleDestroy {
 
   private async runSafely(): Promise<void> {
     try {
-      await this.tick();
+      const { ran } = await this.tick();
+      if (ran) this.failures = 0;
     } catch (error) {
-      this.logger.error(`push.tick 실패 ${(error as Error)?.message ?? error}`);
-      reportError(error, 'push.tick');
+      this.failures += 1;
+      this.logger.error(
+        `push.tick 실패 ${this.failures}회째 ${(error as Error)?.message ?? error}`,
+      );
+      // 장애 하나에 한 번만 보낸다. 복구된 뒤 다시 이어서 실패하면 또 보낸다
+      if (this.failures === REPORT_AFTER_FAILURES)
+        reportError(error, 'push.tick');
     }
   }
 

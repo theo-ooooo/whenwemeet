@@ -39,6 +39,16 @@ describe('AdminStatsService (#537, D-290)', () => {
       web: 5,
       unknown: 1,
     });
+    repo.funnelCountedSince.mockResolvedValue('2026-11-22');
+    repo.funnelSteps.mockResolvedValue([
+      { source: 'WELCOME', step: 'VIEW', count: 40 },
+      { source: 'INVITE', step: 'VIEW', count: 9 },
+      { source: 'INVITE', step: 'LOGIN', count: 4 },
+    ]);
+    repo.linkJoins.mockResolvedValue([
+      { source: 'INVITE', joins: 3, signups: 2, activated: 1 },
+    ]);
+    repo.directSignups.mockResolvedValue({ signups: 5, activated: 2 });
     clock = new AdminStatsClock();
     clock.now = () => now;
     service = new AdminStatsService(repo as never, clock);
@@ -93,6 +103,43 @@ describe('AdminStatsService (#537, D-290)', () => {
       new Date('2026-11-18T15:00:00.000Z'),
     );
     expect(repo.assistantByDay).toHaveBeenCalledWith('2026-11-19');
+  });
+
+  it('(#585) 깔때기는 늘 초대, 일정 공유, 소개 순서 세 줄이고 없는 칸은 0, 소개 페이지 합류는 null', async () => {
+    const s = await service.stats(7);
+    expect(s.funnel).toEqual({
+      countedSince: '2026-11-22',
+      sources: [
+        {
+          source: 'INVITE',
+          views: 9,
+          logins: 4,
+          signups: 2,
+          joins: 3,
+          activated: 1,
+        },
+        {
+          source: 'EVENT_SHARE',
+          views: 0,
+          logins: 0,
+          signups: 0,
+          joins: 0,
+          activated: 0,
+        },
+        {
+          source: 'WELCOME',
+          views: 40,
+          logins: 0,
+          signups: 5,
+          joins: null,
+          activated: 2,
+        },
+      ],
+    });
+    expect(repo.funnelSteps).toHaveBeenCalledWith('2026-11-19');
+    expect(repo.linkJoins).toHaveBeenCalledWith(
+      new Date('2026-11-18T15:00:00.000Z'),
+    );
   });
 
   it('60초 캐시: 같은 기간은 다시 집계하지 않고, 기간이 다르거나 60초가 지나면 다시', async () => {

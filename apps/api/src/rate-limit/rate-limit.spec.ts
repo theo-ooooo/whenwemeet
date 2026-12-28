@@ -203,6 +203,7 @@ describe('bucketsFor (한도 고르기)', () => {
       placeResolve: [{ scope: 'user', limit: 120, windowSec: 60 }],
       assistant: [{ scope: 'user', limit: 10, windowSec: 60 }],
       report: [{ scope: 'user', limit: 10, windowSec: 86_400 }],
+      funnel: [{ scope: 'ip', limit: 60, windowSec: 60 }],
     });
   });
 

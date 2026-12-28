@@ -4,6 +4,8 @@ import { sameDayInYear } from "@/lib/anniversary";
 import { lunarOccurrence, solarToLunar, type CalendarKind } from "@/lib/lunar";
 import { addDays, dateKeyOf, keyOf, kstToIso, parseKey, todayKey, toKst } from "@/lib/date";
 import type {
+  FunnelSource,
+  FunnelStep,
   ActivityNewsItem,
   ActivityType,
   AnniversaryKind,
@@ -261,6 +263,9 @@ export type ActivityRow = {
   createdAt: string;
 };
 
+/** (#585) day 는 KST 'YYYY-MM-DD' */
+export type FunnelDailyRow = { day: string; source: FunnelSource; step: FunnelStep; count: number };
+
 export type Store = {
   users: UserRow[];
   groups: GroupRow[];
@@ -302,6 +307,8 @@ export type Store = {
   adminLogs?: AdminLogRow[];
   /** (#536) 신고. 없으면 빈 목록 */
   reports?: ReportRow[];
+  /** (#585) 로그인 전 열람, 로그인 누름의 하루 합계. 없으면 빈 목록 */
+  funnel?: FunnelDailyRow[];
   seq: number;
 };
 
@@ -966,6 +973,18 @@ export function buildStore(): Store {
     noticeDeliveries,
     pushDevices,
     userClients,
+    // (#585) 사흘 전부터 센 것처럼 (대시보드의 "M.D 부터 셌어요" 확인용)
+    funnel: [3, 2, 1, 0].flatMap((ago): FunnelDailyRow[] => {
+      const day = new Date(Date.now() + 9 * 3600_000 - ago * 86_400_000).toISOString().slice(0, 10);
+      return [
+        { day, source: "INVITE", step: "VIEW", count: 12 + ago },
+        { day, source: "INVITE", step: "LOGIN", count: 5 },
+        { day, source: "EVENT_SHARE", step: "VIEW", count: 4 },
+        { day, source: "EVENT_SHARE", step: "LOGIN", count: 1 },
+        { day, source: "WELCOME", step: "VIEW", count: 30 + ago * 2 },
+        { day, source: "WELCOME", step: "LOGIN", count: 6 },
+      ];
+    }),
     appReleases,
     adminLogs: [],
     reports,

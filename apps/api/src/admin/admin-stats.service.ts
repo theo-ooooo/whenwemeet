@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import type { FunnelSource } from '../generated/prisma/enums.js';
 import {
   AdminStatsRepository,
+  type DirectSignupCount,
+  type FunnelStepCount,
+  type LinkJoinCount,
   type PlatformCounts,
   type StatsTotals,
 } from './admin-stats.repository.js';
@@ -26,6 +30,53 @@ export interface StatsDay {
   assistantUsers: number;
 }
 
+/** (#585) 초대 깔때기 한 곳 (D-307) */
+export interface FunnelSourceStats {
+  source: FunnelSource;
+  /** 로그인 전 열람 횟수, 로그인 누름 횟수 (사람 수 아님) */
+  views: number;
+  logins: number;
+  signups: number;
+  /** 팀 합류 (기존 사용자 포함). 소개 페이지는 null */
+  joins: number | null;
+  /** 7일 안에 일정을 추가한 수. 링크는 합류 기준, 소개 페이지는 가입 기준 */
+  activated: number;
+}
+
+/** 응답의 줄 순서 */
+const FUNNEL_SOURCES: readonly FunnelSource[] = [
+  'INVITE',
+  'EVENT_SHARE',
+  'WELCOME',
+];
+
+/** (#585) 늘 세 줄. 기록이 없는 칸은 0 */
+export function funnelRows(
+  steps: FunnelStepCount[],
+  joins: LinkJoinCount[],
+  direct: DirectSignupCount,
+): FunnelSourceStats[] {
+  return FUNNEL_SOURCES.map((source) => {
+    const count = (step: FunnelStepCount['step']) =>
+      steps.find((s) => s.source === source && s.step === step)?.count ?? 0;
+    const front = { source, views: count('VIEW'), logins: count('LOGIN') };
+    if (source === 'WELCOME')
+      return {
+        ...front,
+        signups: direct.signups,
+        joins: null,
+        activated: direct.activated,
+      };
+    const link = joins.find((j) => j.source === source);
+    return {
+      ...front,
+      signups: link?.signups ?? 0,
+      joins: link?.joins ?? 0,
+      activated: link?.activated ?? 0,
+    };
+  });
+}
+
 /** GET /admin/stats */
 export interface AdminStats {
   range: StatsRange;
@@ -39,6 +90,11 @@ export interface AdminStats {
     assistantMessagesInRange: number;
   };
   platforms: PlatformCounts;
+  funnel: {
+    /** 열람, 로그인 누름을 처음 센 날 (KST). 없으면 null */
+    countedSince: string | null;
+    sources: FunnelSourceStats[];
+  };
 }
 
 /** KST 날짜 'YYYY-MM-DD' (UTC 시각 ms 기준) */
@@ -97,12 +153,26 @@ export class AdminStatsService {
 
   private async compute(range: StatsRange, now: number): Promise<AdminStats> {
     const { days, fromAt } = statsWindow(range, now);
-    const [signups, active, assistant, totals, platforms] = await Promise.all([
+    const [
+      signups,
+      active,
+      assistant,
+      totals,
+      platforms,
+      countedSince,
+      steps,
+      joins,
+      direct,
+    ] = await Promise.all([
       this.repo.signupsByDay(fromAt),
       this.repo.activeByDay(fromAt),
       this.repo.assistantByDay(days[0]),
       this.repo.totals(fromAt),
       this.repo.platforms(),
+      this.repo.funnelCountedSince(),
+      this.repo.funnelSteps(days[0]),
+      this.repo.linkJoins(fromAt),
+      this.repo.directSignups(fromAt),
     ]);
     const countOf = (rows: { day: string; count: number }[]) =>
       new Map(rows.map((r) => [r.day, r.count]));
@@ -130,6 +200,7 @@ export class AdminStatsService {
         assistantMessagesInRange: sum((d) => d.assistantMessages),
       },
       platforms,
+      funnel: { countedSince, sources: funnelRows(steps, joins, direct) },
     };
   }
 }

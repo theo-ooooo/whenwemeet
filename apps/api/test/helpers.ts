@@ -130,6 +130,8 @@ export async function resetDb(app: TestApp): Promise<void> {
   await prisma.authAccount.deleteMany();
   await prisma.assistantUsage.deleteMany();
   await prisma.user.deleteMany();
+  // (#585) 초대 깔때기 합계 (FK 없음)
+  await prisma.funnelDaily.deleteMany();
 }
 
 export interface Session {

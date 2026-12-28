@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { FunnelSource, FunnelStep } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /**
@@ -44,6 +45,27 @@ export interface PlatformCounts {
   unknown: number;
 }
 
+/** (#585) FunnelDaily 기간 합 */
+export interface FunnelStepCount {
+  source: FunnelSource;
+  step: FunnelStep;
+  count: number;
+}
+
+/** (#585) 링크로 팀에 합류한 곳별 수 (D-307) */
+export interface LinkJoinCount {
+  source: Exclude<FunnelSource, 'WELCOME'>;
+  joins: number;
+  signups: number;
+  activated: number;
+}
+
+/** (#585) 링크 없이 시작한 가입자 수 (D-307) */
+export interface DirectSignupCount {
+  signups: number;
+  activated: number;
+}
+
 /** COUNT, SUM 은 드라이버에 따라 bigint, 문자열(DECIMAL)로 온다 */
 const num = (v: unknown): number =>
   v === null || v === undefined ? 0 : Number(v);
@@ -83,6 +105,80 @@ export class AdminStatsRepository {
       messages: num(r.messages),
       users: num(r.users),
     }));
+  }
+
+  /** (#585) 가장 먼저 센 날 'YYYY-MM-DD' (KST). 한 번도 안 셌으면 null */
+  async funnelCountedSince(): Promise<string | null> {
+    const [row] = await this.prisma.$queryRaw<{ day: string | null }[]>`
+      SELECT DATE_FORMAT(MIN(day), '%Y-%m-%d') AS day FROM \`FunnelDaily\``;
+    return row.day;
+  }
+
+  /** (#585) 곳, 단계별 열람과 로그인 누름 합. fromDay 는 첫날 'YYYY-MM-DD' (KST) */
+  async funnelSteps(fromDay: string): Promise<FunnelStepCount[]> {
+    const rows = await this.prisma.$queryRaw<
+      { source: FunnelSource; step: FunnelStep; n: unknown }[]
+    >`
+      SELECT source, step, SUM(count) AS n FROM \`FunnelDaily\` WHERE day >= ${fromDay} GROUP BY source, step`;
+    return rows.map((r) => ({
+      source: r.source,
+      step: r.step,
+      count: num(r.n),
+    }));
+  }
+
+  /**
+   * (#585) 기간 안 링크 합류 (GroupActivity MEMBER_JOINED, payload.via 가 EVENT_SHARE 면 일정 공유, 아니면 초대).
+   * 같은 사람의 같은 팀 재합류는 기간 안 첫 합류 하나만. signups = 합류 전 24시간 안에 가입한 사람,
+   * activated = 합류 뒤 7일 안에 그 팀에 그 사람이 일정을 추가한(EventLog CREATED) 합류
+   */
+  async linkJoins(from: Date): Promise<LinkJoinCount[]> {
+    const rows = await this.prisma.$queryRaw<
+      {
+        source: LinkJoinCount['source'];
+        joins: unknown;
+        signups: unknown;
+        activated: unknown;
+      }[]
+    >`
+      WITH ranked AS (
+        SELECT groupId, actorId, createdAt,
+          IF(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.via')) = 'EVENT_SHARE', 'EVENT_SHARE', 'INVITE') AS source,
+          ROW_NUMBER() OVER (PARTITION BY groupId, actorId ORDER BY createdAt, id) AS nth
+        FROM \`GroupActivity\`
+        WHERE type = 'MEMBER_JOINED' AND actorId IS NOT NULL AND createdAt >= ${from}
+      )
+      SELECT j.source, COUNT(*) AS joins,
+        COUNT(DISTINCT IF(u.createdAt BETWEEN DATE_SUB(j.createdAt, INTERVAL 24 HOUR) AND j.createdAt, u.id, NULL)) AS signups,
+        SUM(EXISTS(SELECT 1 FROM \`EventLog\` l WHERE l.groupId = j.groupId AND l.actorId = j.actorId AND l.action = 'CREATED'
+          AND l.createdAt BETWEEN j.createdAt AND DATE_ADD(j.createdAt, INTERVAL 7 DAY))) AS activated
+      FROM ranked j JOIN \`User\` u ON u.id = j.actorId
+      WHERE j.nth = 1
+      GROUP BY j.source`;
+    return rows.map((r) => ({
+      source: r.source,
+      joins: num(r.joins),
+      signups: num(r.signups),
+      activated: num(r.activated),
+    }));
+  }
+
+  /**
+   * (#585) 기간 안 가입자 중 가입 뒤 24시간 안에 팀 합류가 없는 사람(소개 페이지 줄, 앱에서 바로 가입한 사람 포함).
+   * activated = 그중 가입 뒤 7일 안에 어느 달력에든 일정을 추가한 사람
+   */
+  async directSignups(from: Date): Promise<DirectSignupCount> {
+    const [row] = await this.prisma.$queryRaw<
+      { signups: unknown; activated: unknown }[]
+    >`
+      SELECT COUNT(*) AS signups,
+        COALESCE(SUM(EXISTS(SELECT 1 FROM \`EventLog\` l WHERE l.actorId = u.id AND l.action = 'CREATED'
+          AND l.createdAt BETWEEN u.createdAt AND DATE_ADD(u.createdAt, INTERVAL 7 DAY))), 0) AS activated
+      FROM \`User\` u
+      WHERE u.createdAt >= ${from}
+        AND NOT EXISTS(SELECT 1 FROM \`GroupActivity\` a WHERE a.actorId = u.id AND a.type = 'MEMBER_JOINED'
+          AND a.createdAt <= DATE_ADD(u.createdAt, INTERVAL 24 HOUR))`;
+    return { signups: num(row.signups), activated: num(row.activated) };
   }
 
   /** 전체 수와 기간 활동 사용자. from 은 기간 첫날 KST 자정 */

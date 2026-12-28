@@ -2,6 +2,25 @@
 import { inviteMarkerOf, memberOf, mockEventCode, mockGroupCode } from "../fixtures";
 import { err, ok, type MockResult, type Req } from "./shared";
 
+const FUNNEL_SOURCES = ["INVITE", "EVENT_SHARE", "WELCOME"] as const;
+const FUNNEL_STEPS = ["VIEW", "LOGIN"] as const;
+
+// (#585) 공개(선택 인증): 로그인 전 화면 세기. 로그인한 요청은 200 이지만 세지 않는다
+export function funnelRoute(req: Req): MockResult | null {
+  const { s, method, path, body, ctx } = req;
+  if (method !== "POST" || path !== "/funnel") return null;
+  const source = FUNNEL_SOURCES.find((v) => v === body?.source);
+  const step = FUNNEL_STEPS.find((v) => v === body?.step);
+  if (!source || !step) return err(400, "VALIDATION_FAILED", "source, step 값을 확인해 주세요");
+  if (ctx.userId !== null && s.users.some((u) => u.id === ctx.userId)) return ok({ ok: true });
+  const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const rows = (s.funnel ??= []);
+  const row = rows.find((r) => r.day === day && r.source === source && r.step === step);
+  if (row) row.count += 1;
+  else rows.push({ day, source, step, count: 1 });
+  return ok({ ok: true });
+}
+
 // 공개(선택 인증): 초대 미리보기. (#196) by 가 현재 멤버 표식이면 inviter, 로그인한 내가 멤버면 isMember + groupId
 export function inviteRoute(req: Req): MockResult | null {
   const { s, method, seg, query, ctx } = req;
