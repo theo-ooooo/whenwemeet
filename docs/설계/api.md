@@ -618,17 +618,20 @@ ActivityPayload =
 | PUT | `/me/push-devices` | 유저 | `{ token, platform: 'IOS'\|'ANDROID', appVersion: string(1~20) }` | `{ data: { ok: true } }`. token 으로 upsert (`userId = 나`, `lastSeenAt = now`). 다른 사용자 행이면 나로 옮긴다 (한 기기는 한 사용자). 내 기기가 10대를 넘으면 `lastSeenAt` 이 가장 오래된 것부터 삭제 |
 | DELETE | `/me/push-devices` | 유저 | `{ token }` (본문) | `{ data: { ok: true } }`. `token` 이고 `userId = 나` 인 행만 삭제. 없어도 200 (멱등). 웹 로그아웃 route handler, OS 에서 알림을 끈 기기 정리가 부른다 |
 | GET | `/me/notification-settings` | 유저 | - | `{ data: NotificationSettings }` |
-| PATCH | `/me/notification-settings` | 유저 | `Partial<NotificationSettings>` | `{ data: NotificationSettings }`. 준 키만 저장, 빈 본문은 그대로. (#369) 저장은 `NotificationPreference(userId, kind)` 행(준 키는 기본값과 같아도 행으로 남김), 행이 없는 키는 기본값(`weeklyNudge` 만 끔). 응답 모양은 그대로 (D-249) |
+| PATCH | `/me/notification-settings` | 유저 | `Partial<NotificationSettings>` | `{ data: NotificationSettings }`. 준 키만 저장, 빈 본문은 그대로. (#369) 저장은 `NotificationPreference(userId, kind)` 행(준 키는 기본값과 같아도 행으로 남김), 행이 없는 키는 기본값(`weeklyNudge` 만 끔). 응답 모양은 그대로 (D-249). (#588) `morningTime` 도 선택으로 받고 토글과 같은 트랜잭션에서 저장 |
 
 ```ts
 NotificationSettings = { reminder: boolean, change: boolean, anniversary: boolean, join: boolean,   // 기본 true
                          weekly: boolean,        // (#277) 주간 요약, 기본 true
                          weeklyNudge: boolean,   // (#277) 다 같이 비는 시간(조용한 팀 깨우기), 기본 false (D-204)
-                         poll: boolean }         // (#189) 약속 투표(열림, 마감, 정함), 기본 true
+                         poll: boolean,          // (#189) 약속 투표(열림, 마감, 정함), 기본 true
+                         notice: boolean,        // (#528) 공지, 기본 true (D-287)
+                         morning: boolean,       // (#588) 오늘 일정 아침 알림, 기본 false (D-311)
+                         morningTime: string }   // (#588) "HH:MM", 05:00~11:30 의 30분 단위, 기본 "08:00"
 EventReminder = 'NONE'|'AT_START'|'MIN_10'|'HOUR_1'|'DAY_1'|'DAY_OF_0900'|'DAY_BEFORE_0900'
 ```
 
-- `token` 은 `^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,180}\]$`. 아니면 400 VALIDATION_FAILED (`field: 'token'`). `platform` 이 둘 외, `appVersion` 이 1~20자가 아니면 400. 설정 값이 불리언이 아니면 400 (`field` = 그 키). 새 오류 코드 없음
+- `token` 은 `^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,180}\]$`. 아니면 400 VALIDATION_FAILED (`field: 'token'`). `platform` 이 둘 외, `appVersion` 이 1~20자가 아니면 400. 토글 값이 불리언이 아니거나 `morningTime` 이 05:00~11:30 의 30분 단위가 아니면 400 (`field` = 그 키). 새 오류 코드 없음. 관리자 사용자 상세의 알림 설정에는 `morningTime` 이 없다
 - 탈퇴(`DELETE /me`) 는 User Cascade 로 기기와 발송 기록을 함께 지운다 (D-99)
 
 **일정 `reminder`** (2.3 `EventInput`, `Event`):

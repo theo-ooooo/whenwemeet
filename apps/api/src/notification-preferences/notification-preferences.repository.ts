@@ -28,12 +28,13 @@ export class NotificationPreferencesRepository {
     return row && resolvePreferences(row.notificationPreferences);
   }
 
-  /** 준 종류만 저장하고 저장 뒤 값을 돌려준다 */
+  /** 준 종류만 저장하고 저장 뒤 값을 돌려준다. db 를 주면 호출자의 트랜잭션 안에서 */
   async set(
     userId: number,
     values: Partial<Record<PreferenceKind, boolean>>,
+    db?: Db,
   ): Promise<Record<PreferenceKind, boolean>> {
-    return this.prisma.$transaction(async (tx) => {
+    const write = async (tx: Db) => {
       for (const [kind, enabled] of Object.entries(values) as [
         PreferenceKind,
         boolean | undefined,
@@ -46,6 +47,7 @@ export class NotificationPreferencesRepository {
         });
       }
       return (await this.find(userId, tx))!;
-    });
+    };
+    return db ? write(db) : this.prisma.$transaction(write);
   }
 }

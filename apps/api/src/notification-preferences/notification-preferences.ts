@@ -25,6 +25,8 @@ export const PREFERENCE_DEFAULTS: Readonly<Record<PreferenceKind, boolean>> = {
   POLL: true,
   /** (#528) 공지 (D-287) */
   NOTICE: true,
+  /** (#588) 오늘 일정 아침 알림 (D-311) */
+  MORNING: false,
 };
 
 export interface PreferenceRow {

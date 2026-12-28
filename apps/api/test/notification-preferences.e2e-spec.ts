@@ -38,6 +38,7 @@ const SETTINGS: { key: keyof NotificationSettings; kind: SettingKind }[] = [
   { key: 'weeklyNudge', kind: 'WEEKLY_NUDGE' },
   { key: 'poll', kind: 'POLL' },
   { key: 'notice', kind: 'NOTICE' },
+  { key: 'morning', kind: 'MORNING' },
 ];
 const OFFSET_NAMES = ['DAY_OF', 'DAY_BEFORE', 'WEEK_BEFORE'] as const;
 type OffsetName = (typeof OFFSET_NAMES)[number];
@@ -218,7 +219,7 @@ describe('알림 설정 자식 행 동치 (e2e, #369, #376)', () => {
     for (const id of userIds) {
       expect({ id, settings: await settings.settings(id) }).toEqual({
         id,
-        settings: expectedSettings.get(id),
+        settings: { ...expectedSettings.get(id), morningTime: '08:00' },
       });
       const profile = await me.getProfile({
         id,
@@ -526,6 +527,8 @@ describe('알림 설정 자식 행 동치 (e2e, #369, #376)', () => {
       weeklyNudge: false,
       poll: true,
       notice: true,
+      morning: false,
+      morningTime: '08:00',
     });
   });
 

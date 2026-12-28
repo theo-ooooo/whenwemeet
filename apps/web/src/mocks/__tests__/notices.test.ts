@@ -108,7 +108,8 @@ describe("목 공지 푸시, 관리자 사용자 알림 설정 (#528, D-287)", (
   it("관리자 사용자 상세: 설정은 내 정보 > 알림 키 그대로, 기기는 토큰 없이", () => {
     const r = call("GET", "/admin/users/11");
     const n = r.body.data.notifications as { settings: Record<string, boolean>; devices: Record<string, unknown>[] };
-    expect(Object.keys(n.settings).sort()).toEqual(Object.keys(call("GET", "/me/notification-settings").body.data).sort());
+    // (#588) 받는 시각은 관리자에게 싣지 않는다
+    expect([...Object.keys(n.settings), "morningTime"].sort()).toEqual(Object.keys(call("GET", "/me/notification-settings").body.data).sort());
     expect(n.settings).toMatchObject({ notice: false, change: false, reminder: true });
     expect(n.devices.map((d) => d.platform)).toEqual(["IOS", "ANDROID"]);
     expect(JSON.stringify(r.body)).not.toMatch(/PushToken/);

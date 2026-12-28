@@ -14,7 +14,14 @@ import type { ChangeAction } from './coalesce.js';
 import type { EventReminder } from './remind-at.js';
 
 export type PushKindName =
-  'REMINDER' | 'CHANGE' | 'ANNIVERSARY' | 'JOIN' | 'WEEKLY' | 'POLL' | 'NOTICE';
+  | 'REMINDER'
+  | 'CHANGE'
+  | 'ANNIVERSARY'
+  | 'JOIN'
+  | 'WEEKLY'
+  | 'POLL'
+  | 'NOTICE'
+  | 'MORNING';
 /** (#277) WEEKLY 의 변형. 주간 요약, 조용한 팀 깨우기 (D-203) */
 export type WeeklyVariant = 'SUMMARY' | 'NUDGE';
 export type Platform = 'IOS' | 'ANDROID';
@@ -532,6 +539,39 @@ export function weeklyNudgePayload(target: WeeklyNudgeTarget): PushPayload {
     url: freeUrl(target.groupCode),
     expiration: weeklyExpiration(target.monday),
     variant: 'NUDGE',
+  };
+}
+
+/** (#588) 아침 알림의 일정 한 줄. time 은 그날 기준 시각 글자 */
+export interface MorningItem {
+  time: string;
+  title: string;
+  groupName: string;
+  groupCode: string;
+}
+
+/**
+ * (#588) 오늘 일정 (설계 6장 MORNING, D-311). 숫자와 사실만, 권유형 문구 금지.
+ * 본문 `{시각} {제목}, {시각} {제목} 외 {N-2}개`. items 는 보일 순서의 전체(1개 이상).
+ * 한 팀의 일정만이면 subtitle 은 팀 이름. 누르면 첫 줄 일정의 팀, 만료는 그날 KST 24:00
+ */
+export function morningPayload(
+  date: string,
+  items: MorningItem[],
+): PushPayload {
+  const shown = items.slice(0, 2);
+  let body = shown.map((item) => `${item.time} ${item.title}`).join(', ');
+  if (items.length > shown.length)
+    body += ` 외 ${items.length - shown.length}개`;
+  const [first] = items;
+  return {
+    title: `오늘 일정 ${items.length}개`,
+    subtitle: items.every((item) => item.groupCode === first.groupCode)
+      ? first.groupName
+      : null,
+    body,
+    url: upcomingUrl(first.groupCode),
+    expiration: epochSeconds(kstMidnight(addDays(date, 1)).getTime()),
   };
 }
 

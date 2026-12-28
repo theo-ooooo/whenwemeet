@@ -76,13 +76,17 @@ describe('관리자 사용자 상세 알림 설정 (e2e, #528)', () => {
         devices: Record<string, unknown>[];
       };
     };
-    expect(notifications.settings).toEqual(mine);
+    // (#588) 받는 시각은 관리자에게 싣지 않는다
+    const { morningTime, ...toggles } = mine;
+    expect(morningTime).toBe('08:00');
+    expect(notifications.settings).toEqual(toggles);
     expect(
       Object.keys(notifications.settings).sort((a, b) => a.localeCompare(b)),
     ).toEqual([
       'anniversary',
       'change',
       'join',
+      'morning',
       'notice',
       'poll',
       'reminder',

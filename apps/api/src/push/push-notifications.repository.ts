@@ -33,6 +33,26 @@ export interface PlannedWeekly {
   scheduledAt: Date;
 }
 
+/** (#588) 아침 알림 예약. 사람마다 하루 한 건, 팀이 없다. 문구는 펼칠 때 만든다 */
+export interface PlannedMorning {
+  kind: 'MORNING';
+  dedupeKey: string;
+  groupId: null;
+  scheduledAt: Date;
+}
+
+/** (#588) 받는 사람과 날짜. 같은 날 시각을 바꿔도 한 번 (D-311) */
+export const morningDedupeKey = (userId: number, date: string) =>
+  `M:${userId}:${date}`;
+
+/** dedupeKey → 사용자 번호와 날짜. 모양이 틀리면 null */
+export function parseMorningDedupeKey(
+  key: string,
+): { userId: number; date: string } | null {
+  const match = /^M:([1-9]\d*):(\d{4}-\d{2}-\d{2})$/.exec(key);
+  return match ? { userId: Number(match[1]), date: match[2] } : null;
+}
+
 /** (#189) 투표 알림 단계. dedupeKey 머리 PO, PC, PD */
 export type PollPushStage = 'OPEN' | 'CLOSED' | 'DEADLINE';
 const POLL_KEY_PREFIX: Record<PollPushStage, string> = {
@@ -96,7 +116,7 @@ export class PushNotificationsRepository {
 
   /** dedupeKey 가 이미 있으면 건너뛴다 (D-89). 새로 만든 수 */
   async createNotifications(
-    rows: (PlannedNotification | PlannedWeekly)[],
+    rows: (PlannedNotification | PlannedWeekly | PlannedMorning)[],
   ): Promise<number> {
     if (rows.length === 0) return 0;
     const { count } = await this.prisma.pushNotification.createMany({
@@ -105,7 +125,7 @@ export class PushNotificationsRepository {
         dedupeKey: row.dedupeKey,
         groupId: row.groupId,
         scheduledAt: row.scheduledAt,
-        ...(row.kind === 'WEEKLY'
+        ...(row.kind === 'WEEKLY' || row.kind === 'MORNING'
           ? {}
           : {
               eventId: row.eventId ?? null,

@@ -6,6 +6,7 @@ import { PushDispatcher } from '../src/push/push-dispatcher.js';
 import { PushLeaseRepository } from '../src/push/push-lease.repository.js';
 import { PushNotificationsRepository } from '../src/push/push-notifications.repository.js';
 import { PushScheduler } from '../src/push/push.scheduler.js';
+import { MorningPlanner } from '../src/push/morning-planner.js';
 import { ReminderPlanner } from '../src/push/reminder-planner.js';
 import { WeeklyPlanner } from '../src/push/weekly-planner.js';
 import { PollPlanner } from '../src/push/poll-planner.js';
@@ -232,6 +233,8 @@ describe('푸시 알림 (e2e)', () => {
         weeklyNudge: false,
         poll: true,
         notice: true,
+        morning: false,
+        morningTime: '08:00',
       });
       const bad = await api(app)
         .patch('/v1/me/notification-settings')
@@ -253,6 +256,8 @@ describe('푸시 알림 (e2e)', () => {
         weeklyNudge: false,
         poll: true,
         notice: true,
+        morning: false,
+        morningTime: '08:00',
       });
       expect(
         (
@@ -820,6 +825,7 @@ describe('푸시 알림 (e2e)', () => {
         app.get(PushDispatcher),
         app.get(PollPlanner),
         app.get(EventDeletionsRepository),
+        app.get(MorningPlanner),
       );
       const now = at('17:00:10');
       const results = await Promise.all([scheduler.tick(now), other.tick(now)]);
