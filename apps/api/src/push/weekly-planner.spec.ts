@@ -38,6 +38,7 @@ const once = (
   end: string,
   allDay = false,
 ): WeeklyEventRow => ({
+  groupId: 3,
   title,
   startsAt: kst(start),
   endsAt: kst(end),
@@ -421,7 +422,7 @@ describe('WeeklyPlanner', () => {
     );
     expect(await planner.build(3, MONDAY, NOW)).toBeNull();
     expect(push.listWeeklyEvents).toHaveBeenCalledWith(
-      3,
+      [3],
       kst('2026-11-02T00:00:00'),
       FROM,
     );

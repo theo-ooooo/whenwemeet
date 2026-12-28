@@ -10,6 +10,8 @@ export const NOTIFICATION_KINDS: { key: keyof NotificationSettings; label: strin
   { key: "join", label: "새 멤버 합류", description: "초대한 사람이 들어오면 알려 드려요" },
   // (#189) 투표가 열리면 대상에게, 마감되면 연 사람에게, 시간을 정하면 대상에게
   { key: "poll", label: "약속 투표", description: "투표가 열리거나 정해지면 알려 드려요" },
+  // (#588, D-311) 받는 시각은 켠 사람에게만 바로 아래 줄로
+  { key: "morning", label: "오늘 일정", description: "일정이 있는 날 아침에 한 번 알려 드려요" },
   // (#277, D-203) 숫자와 사실만. 권유형 문구를 쓰지 않는다 (D-204)
   { key: "weekly", label: "주간 요약", description: "월요일 아침 9시에 그 주 일정을 알려 드려요" },
   { key: "weeklyNudge", label: "다 같이 비는 시간", description: "2주 넘게 일정이 없으면 월요일에 알려 드려요" },

@@ -6,6 +6,7 @@ import { PushDispatcher } from '../src/push/push-dispatcher.js';
 import { PushLeaseRepository } from '../src/push/push-lease.repository.js';
 import { PushNotificationsRepository } from '../src/push/push-notifications.repository.js';
 import { PushScheduler } from '../src/push/push.scheduler.js';
+import { MorningPlanner } from '../src/push/morning-planner.js';
 import { ReminderPlanner } from '../src/push/reminder-planner.js';
 import { WeeklyPlanner } from '../src/push/weekly-planner.js';
 import { PollPlanner } from '../src/push/poll-planner.js';
@@ -273,6 +274,7 @@ describe('주간 알림 (e2e, #277)', () => {
       app.get(PushDispatcher),
       app.get(PollPlanner),
       app.get(EventDeletionsRepository),
+      app.get(MorningPlanner),
     );
     // 임대가 만료된 뒤 다른 holder
     expect((await restarted.tick(mon('09:30:00'))).weekly).toBe(0);

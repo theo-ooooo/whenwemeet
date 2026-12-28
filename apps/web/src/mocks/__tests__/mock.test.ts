@@ -274,6 +274,8 @@ describe("목 푸시 알림 계약 (#188, 푸시-알림.md 7장)", () => {
       weeklyNudge: false,
       poll: true,
       notice: true,
+      morning: false,
+      morningTime: "08:00",
     });
     expect(call("PATCH", "/me/notification-settings", { change: false }).body.data).toEqual({
       reminder: true,
@@ -284,8 +286,17 @@ describe("목 푸시 알림 계약 (#188, 푸시-알림.md 7장)", () => {
       weeklyNudge: false,
       poll: true,
       notice: true,
+      morning: false,
+      morningTime: "08:00",
     });
     expect(call("PATCH", "/me/notification-settings", {}).body.data.change).toBe(false);
+    expect(call("PATCH", "/me/notification-settings", { morning: true, morningTime: "11:30" }).body.data).toMatchObject({
+      morning: true,
+      morningTime: "11:30",
+    });
+    for (const morningTime of ["12:00", "04:30", "08:15", 480])
+      expect(call("PATCH", "/me/notification-settings", { morning: false, morningTime }).status).toBe(400);
+    expect(call("GET", "/me/notification-settings").body.data).toMatchObject({ morning: true, morningTime: "11:30" });
     expect(call("PATCH", "/me/notification-settings", { join: "no" }).status).toBe(400);
   });
 

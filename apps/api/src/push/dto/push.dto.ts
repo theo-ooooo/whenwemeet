@@ -5,7 +5,9 @@ import {
   IsString,
   Length,
   Matches,
+  ValidateIf,
 } from 'class-validator';
+import { MORNING_TIMES } from '../morning-time.js';
 
 /** Expo 푸시 토큰 형식 (설계 7-1) */
 export const EXPO_TOKEN_PATTERN =
@@ -32,7 +34,7 @@ export class RemovePushDeviceDto {
   token!: string;
 }
 
-/** 내 정보 > 알림. 불리언만, 빈 본문은 그대로 */
+/** 내 정보 > 알림. 토글은 불리언, 받는 시각은 "HH:MM", 빈 본문은 그대로 */
 export class UpdateNotificationSettingsDto {
   @IsOptional()
   @IsBoolean({ message: 'reminder 는 true/false 여야 해요' })
@@ -69,4 +71,16 @@ export class UpdateNotificationSettingsDto {
   @IsOptional()
   @IsBoolean({ message: 'notice 는 true/false 여야 해요' })
   notice?: boolean;
+
+  /** (#588) 오늘 일정 아침 알림 (D-311) */
+  @IsOptional()
+  @IsBoolean({ message: 'morning 은 true/false 여야 해요' })
+  morning?: boolean;
+
+  /** (#588) 받는 시각. null 도 400 */
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(MORNING_TIMES, {
+    message: 'morningTime 은 05:00 ~ 11:30 의 30분 단위 "HH:MM" 이어야 해요',
+  })
+  morningTime?: string;
 }

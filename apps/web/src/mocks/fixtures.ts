@@ -28,8 +28,10 @@ export type UserRow = {
   nickname: string;
   profileImageUrl: string | null;
   createdAt: string;
-  /** (#188) 알림 종류 설정. 없으면 모두 켬 */
+  /** (#188) 알림 종류 설정. 없으면 기본값 */
   notify?: NotificationSettings;
+  /** (#588) 아침 알림 받는 시각. 없으면 08:00 */
+  morningTime?: string;
   /** (#300) 처음 여는 달력. 없으면 LAST */
   startCalendar?: StartCalendar;
   /** (#305) 내 생일 'MM-DD'. 없으면 null */
@@ -825,7 +827,7 @@ export function buildStore(): Store {
       profileImageUrl: null,
       createdAt: hoursAgo(24 * 12),
       providers: ["APPLE"],
-      notify: { reminder: true, change: false, anniversary: true, join: true, weekly: true, weeklyNudge: false, poll: true, notice: false },
+      notify: { reminder: true, change: false, anniversary: true, join: true, weekly: true, weeklyNudge: false, poll: true, notice: false, morning: false },
     },
     { id: 12, nickname: "수경", profileImageUrl: null, createdAt: hoursAgo(24 * 6), providers: ["EMAIL"] },
     // (#528) 도윤은 앱으로 로그인했지만 알림을 허용하지 않아 기종을 모른다

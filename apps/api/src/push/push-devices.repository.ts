@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { Db, PrismaService } from '../prisma/prisma.service.js';
+import { morningMinuteOf, morningTimeText } from './morning-time.js';
 import type { Platform } from './push-copy.js';
 import type { PreferenceKind } from '../notification-preferences/notification-preferences.js';
 import { NotificationPreferencesRepository } from '../notification-preferences/notification-preferences.repository.js';
@@ -21,7 +22,14 @@ export interface NotificationSettings {
   poll: boolean;
   /** (#528) 공지. 기본 켬 (D-287) */
   notice: boolean;
+  /** (#588) 오늘 일정 아침 알림. 기본 끔 (D-311) */
+  morning: boolean;
 }
+
+/** (#588) 내 설정 API 의 모양. 받는 시각 "HH:MM" 은 관리자 사용자 상세에 싣지 않는다 */
+export type MyNotificationSettings = NotificationSettings & {
+  morningTime: string;
+};
 
 export interface DeviceInput {
   token: string;
@@ -39,6 +47,7 @@ const SETTING_KIND: Record<keyof NotificationSettings, PreferenceKind> = {
   weeklyNudge: 'WEEKLY_NUDGE',
   poll: 'POLL',
   notice: 'NOTICE',
+  morning: 'MORNING',
 };
 
 /** 종류별 값 → 설정 API 모양. (#528) 관리자 사용자 상세도 같은 모양을 쓴다 */
@@ -108,15 +117,16 @@ export class PushDevicesRepository {
 
   // ---------- 설정 (설계 7-1) ----------
 
-  async getSettings(userId: number): Promise<NotificationSettings | null> {
+  async getSettings(userId: number): Promise<MyNotificationSettings | null> {
     const values = await this.preferences.find(userId);
-    return values && toNotificationSettings(values);
+    return values && this.withMorningTime(userId, values);
   }
 
+  /** (#588) 토글과 받는 시각을 한 트랜잭션에서 저장한다 */
   async updateSettings(
     userId: number,
-    patch: Partial<NotificationSettings>,
-  ): Promise<NotificationSettings> {
+    patch: Partial<MyNotificationSettings>,
+  ): Promise<MyNotificationSettings> {
     const values: Partial<Record<PreferenceKind, boolean>> = {};
     for (const [key, kind] of Object.entries(SETTING_KIND) as [
       keyof NotificationSettings,
@@ -124,6 +134,34 @@ export class PushDevicesRepository {
     ][]) {
       if (patch[key] !== undefined) values[kind] = patch[key];
     }
-    return toNotificationSettings(await this.preferences.set(userId, values));
+    const { morningTime } = patch;
+    return this.prisma.$transaction(async (tx) => {
+      if (morningTime !== undefined)
+        await tx.user.update({
+          where: { id: userId },
+          data: { morningMinute: morningMinuteOf(morningTime) },
+          select: { id: true },
+        });
+      return this.withMorningTime(
+        userId,
+        await this.preferences.set(userId, values, tx),
+        tx,
+      );
+    });
+  }
+
+  private async withMorningTime(
+    userId: number,
+    values: Record<PreferenceKind, boolean>,
+    db: Db = this.prisma,
+  ): Promise<MyNotificationSettings> {
+    const { morningMinute } = await db.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { morningMinute: true },
+    });
+    return {
+      ...toNotificationSettings(values),
+      morningTime: morningTimeText(morningMinute),
+    };
   }
 }
